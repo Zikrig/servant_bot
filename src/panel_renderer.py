@@ -2,6 +2,15 @@ from __future__ import annotations
 
 
 class PanelRenderer:
+    _SCHEDULE_DAY_NOTE = (
+        "День недели берётся по календарной дате — и когда клиент пишет, и когда бот отправляет ответ. "
+        "Ночь после отмеченного дня на следующий календарный день его не продлевает."
+    )
+    _WORK_HOURS_NOTE = (
+        "Если конец раньше начала (например 19:00–08:00), дежурство идёт через полночь до утра. "
+        "День недели при этом всё равно с текущей даты: среда утром — уже среда, а не «продолжение» вторника."
+    )
+
     DAY_LABELS = {
         1: "Пн",
         2: "Вт",
@@ -111,7 +120,9 @@ class PanelRenderer:
             "- бот должен быть администратором в нужном чате;\n"
             "- владелец сценария должен быть зарегистрирован у бота;\n"
             "- одновременно у вас может быть включен только один сценарий, чтобы не было конфликта правил;\n"
-            "- текст ответа сохраняется с переносами строк, но без вложений."
+            "- текст ответа сохраняется с переносами строк, но без вложений;\n"
+            f"- расписание по дням: {self._SCHEDULE_DAY_NOTE}\n"
+            f"- рабочее время: {self._WORK_HOURS_NOTE}"
         )
 
     @staticmethod
@@ -196,7 +207,8 @@ class PanelRenderer:
             f"Индикатор правил: {self._indicator(scenario['use_weekend_rules'])}\n"
             f"Отмеченные дни: {self._day_label_list(scenario.get('weekend_days') or [])}\n"
             f"Дополнительные даты: {', '.join(holidays) if holidays else 'не указаны'}\n"
-            f"Режим ответа: {mode_map.get(scenario['active_day_mode'], 'Всегда отвечать')}"
+            f"Режим ответа: {mode_map.get(scenario['active_day_mode'], 'Всегда отвечать')}\n\n"
+            f"{self._SCHEDULE_DAY_NOTE}"
         )
 
     def build_weekend_menu_markup(self, scenario: dict) -> dict:
@@ -226,6 +238,7 @@ class PanelRenderer:
         return (
             "Рабочее время\n\n"
             "Этот параметр ограничивает часы, в которые бот вообще может сработать.\n\n"
+            f"{self._WORK_HOURS_NOTE}\n\n"
             f"Индикатор ограничения: {self._indicator(scenario['use_work_hours'])}\n"
             f"Начало дежурства: {scenario.get('work_start') or 'не задано'}\n"
             f"Конец дежурства: {scenario.get('work_end') or 'не задано'}"
@@ -278,13 +291,15 @@ class PanelRenderer:
             return (
                 f"{title}\n\n"
                 "Нужно ли ограничивать сценарий по дням недели?\n"
-                "Например, бот может отвечать только когда у вас выходные."
+                "Например, бот может отвечать только когда у вас выходные.\n\n"
+                f"{self._SCHEDULE_DAY_NOTE}"
             )
         if step == "weekend_days":
             return (
                 f"{title}\n\n"
                 "Отметьте дни, когда бот может работать по этому сценарию.\n"
-                "Кнопки можно переключать сколько угодно. Когда закончите, нажмите «Дальше»."
+                "Кнопки можно переключать сколько угодно. Когда закончите, нажмите «Дальше».\n\n"
+                f"{self._SCHEDULE_DAY_NOTE}"
             )
         if step == "holiday_dates":
             holidays = draft.get("extra_holidays") or []
@@ -296,13 +311,30 @@ class PanelRenderer:
                 f"Сейчас:\n{current}"
             )
         if step == "active_day_mode":
-            return f"{title}\n\nКогда этот сценарий должен отвечать?"
+            return (
+                f"{title}\n\n"
+                "Когда этот сценарий должен отвечать?\n\n"
+                f"{self._SCHEDULE_DAY_NOTE}"
+            )
         if step == "work_hours":
-            return f"{title}\n\nНужно ли ограничить сценарий по времени дежурства?"
+            return (
+                f"{title}\n\n"
+                "Нужно ли ограничить сценарий по времени дежурства?\n\n"
+                f"{self._WORK_HOURS_NOTE}"
+            )
         if step == "work_start":
-            return f"{title}\n\nВведите начальное время дежурства в формате чч:мм."
+            return (
+                f"{title}\n\n"
+                "Введите начальное время дежурства в формате чч:мм.\n\n"
+                f"{self._WORK_HOURS_NOTE}"
+            )
         if step == "work_end":
-            return f"{title}\n\nВведите конечное время дежурства в формате чч:мм."
+            return (
+                f"{title}\n\n"
+                "Введите конечное время дежурства в формате чч:мм. "
+                "Если конец раньше начала, интервал идёт через полночь.\n\n"
+                f"{self._WORK_HOURS_NOTE}"
+            )
         if step == "confirm":
             return (
                 f"{title}\n\n"
