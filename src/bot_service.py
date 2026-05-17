@@ -556,12 +556,29 @@ class BotService:
             source,
         )
 
+    def _local_dt_for_day_rules(self, scenario: dict, local_dt: datetime) -> datetime:
+        if not scenario.get("use_work_hours"):
+            return local_dt
+        start_raw = scenario.get("work_start")
+        end_raw = scenario.get("work_end")
+        if not start_raw or not end_raw:
+            return local_dt
+        start_minutes = self._parse_wait_time(start_raw)
+        end_minutes = self._parse_wait_time(end_raw)
+        if start_minutes <= end_minutes:
+            return local_dt
+        current_minutes = local_dt.hour * 60 + local_dt.minute
+        if current_minutes < end_minutes:
+            return local_dt - timedelta(days=1)
+        return local_dt
+
     def _scenario_allows_time(self, scenario: dict, now_dt: datetime) -> bool:
         local_dt = now_dt.astimezone(self.MOSCOW_TZ)
+        day_dt = self._local_dt_for_day_rules(scenario, local_dt)
         if scenario.get("use_weekend_rules"):
             weekend_days = {int(day) for day in scenario.get("weekend_days") or []}
             extra_holidays = set(scenario.get("extra_holidays") or [])
-            is_weekend = local_dt.isoweekday() in weekend_days or local_dt.strftime("%d.%m") in extra_holidays
+            is_weekend = day_dt.isoweekday() in weekend_days or day_dt.strftime("%d.%m") in extra_holidays
             mode = scenario.get("active_day_mode") or "always"
             if mode == "weekdays" and is_weekend:
                 return False
