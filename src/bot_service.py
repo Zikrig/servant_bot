@@ -85,7 +85,7 @@ class BotService:
         items = [line.strip() for line in raw.splitlines() if line.strip()]
         for item in items:
             if not BotService.DATE_RE.match(item):
-                raise ValueError("Дополнительные выходные вводятся в формате ДД.ММ, по одной дате в строке.")
+                raise ValueError("Дополнительные даты вводятся в формате ДД.ММ, по одной дате в строке.")
         return items
 
     @staticmethod
@@ -131,8 +131,8 @@ class BotService:
         if result.get("use_weekend_rules"):
             mode_map = {
                 "always": "Всегда отвечать",
-                "weekdays": "Только в будни",
-                "weekends": "Только в выходные",
+                "weekdays": "Только в остальные дни",
+                "weekends": "Только в отмеченные дни",
             }
             result["day_mode_label"] = mode_map.get(result.get("active_day_mode"), "Всегда отвечать")
         else:

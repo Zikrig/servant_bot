@@ -30,6 +30,20 @@ class PanelRenderer:
             return "не выбраны"
         return ", ".join(self.DAY_LABELS.get(day, str(day)) for day in sorted(days))
 
+    def _weekday_toggle_rows(self, selected: set[int], callback_prefix: str, *, suffix: str = "") -> list[list[dict]]:
+        rows: list[list[dict]] = []
+        for day in range(1, 8):
+            marker = "🟢" if day in selected else "🔴"
+            rows.append(
+                [
+                    {
+                        "text": f"{marker} {self.DAY_LABELS_LONG[day]}",
+                        "callback_data": f"{callback_prefix}{day}{suffix}",
+                    }
+                ]
+            )
+        return rows
+
     @staticmethod
     def _bool_label(value: bool, yes: str = "Да", no: str = "Нет") -> str:
         return yes if value else no
@@ -46,17 +60,17 @@ class PanelRenderer:
 
     def format_day_summary(self, scenario: dict) -> str:
         if not scenario["use_weekend_rules"]:
-            return "без разделения на будни и выходные"
+            return "без ограничения по дням недели"
         mode_map = {
             "always": "Всегда отвечать",
-            "weekdays": "Отвечать только в будни",
-            "weekends": "Отвечать только в выходные",
+            "weekdays": "Отвечать только в остальные дни",
+            "weekends": "Отвечать только в отмеченные дни",
         }
         holidays = scenario.get("extra_holidays") or []
-        extra = "\nДоп. выходные: " + ", ".join(holidays) if holidays else "\nДоп. выходные: не указаны"
+        extra = "\nДоп. даты: " + ", ".join(holidays) if holidays else "\nДоп. даты: не указаны"
         return (
             f"{mode_map.get(scenario['active_day_mode'], 'Всегда отвечать')}\n"
-            f"Выходные дни недели: {self._day_label_list(scenario.get('weekend_days') or [])}"
+            f"Отмеченные дни: {self._day_label_list(scenario.get('weekend_days') or [])}"
             f"{extra}"
         )
 
@@ -91,7 +105,7 @@ class PanelRenderer:
             "2. Сбрасывать таймер, если клиент написал еще раз до ответа.\n"
             "3. Полностью отменять автоответ, если вы сами успели ответить.\n"
             "4. Ограничивать повторные ответы в одной переписке.\n"
-            "5. Работать только в будни, выходные или всегда.\n"
+            "5. Ограничивать ответ по дням недели — например, только когда у вас выходные, только в будни или всегда.\n"
             "6. Работать только в указанные часы дежурства.\n\n"
             "Что важно:\n"
             "- бот должен быть администратором в нужном чате;\n"
@@ -138,7 +152,7 @@ class PanelRenderer:
             f"Владелец: {owner_telegram_id}\n"
             f"Пауза перед ответом: {scenario['steel_pause_minutes']} мин.\n"
             f"Повторные ответы: {self.format_repeat_summary(scenario)}\n"
-            f"Выходные и дни: {self.format_day_summary(scenario)}\n"
+            f"Расписание по дням: {self.format_day_summary(scenario)}\n"
             f"Рабочее время: {self.format_work_summary(scenario)}"
         )
 
@@ -151,7 +165,7 @@ class PanelRenderer:
                 [{"text": "Текст ответа", "callback_data": f"sc:edit:text:{scenario['id']}"}],
                 [{"text": "Пауза перед ответом", "callback_data": f"sc:edit:steel:{scenario['id']}"}],
                 [{"text": "Повторные ответы", "callback_data": f"sc:edit:repeat:{scenario['id']}"}],
-                [{"text": "Выходные и дни", "callback_data": f"sc:edit:weekend:{scenario['id']}"}],
+                [{"text": "Расписание по дням", "callback_data": f"sc:edit:weekend:{scenario['id']}"}],
                 [{"text": "Рабочее время", "callback_data": f"sc:edit:work:{scenario['id']}"}],
                 [{"text": "Удалить", "callback_data": f"sc:delask:{scenario['id']}"}],
                 [{"text": "Назад", "callback_data": "menu:auto"}],
@@ -171,16 +185,17 @@ class PanelRenderer:
     def build_weekend_menu_text(self, scenario: dict) -> str:
         mode_map = {
             "always": "Всегда отвечать",
-            "weekdays": "Отвечать только в будни",
-            "weekends": "Отвечать только в выходные",
+            "weekdays": "Отвечать только в остальные дни",
+            "weekends": "Отвечать только в отмеченные дни",
         }
         holidays = scenario.get("extra_holidays") or []
         return (
-            "Выходные и дни\n\n"
-            "Здесь вы говорите боту, какие дни считать выходными и когда этот сценарий вообще должен применяться.\n\n"
+            "Расписание по дням\n\n"
+            "Здесь настраиваете, в какие дни недели бот может срабатывать по этому сценарию. "
+            "Например, отметьте субботу и воскресенье, если бот должен отвечать только когда у вас выходные.\n\n"
             f"Индикатор правил: {self._indicator(scenario['use_weekend_rules'])}\n"
-            f"Дни недели: {self._day_label_list(scenario.get('weekend_days') or [])}\n"
-            f"Дополнительные выходные: {', '.join(holidays) if holidays else 'не указаны'}\n"
+            f"Отмеченные дни: {self._day_label_list(scenario.get('weekend_days') or [])}\n"
+            f"Дополнительные даты: {', '.join(holidays) if holidays else 'не указаны'}\n"
             f"Режим ответа: {mode_map.get(scenario['active_day_mode'], 'Всегда отвечать')}"
         )
 
@@ -188,23 +203,19 @@ class PanelRenderer:
         rows = [
             [
                 {
-                    "text": f"{self._indicator(scenario['use_weekend_rules'])} Учитывать выходные",
+                    "text": f"{self._indicator(scenario['use_weekend_rules'])} Включить расписание по дням",
                     "callback_data": f"we:toggle:{scenario['id']}",
                 }
             ]
         ]
-        day_row: list[dict] = []
         selected = set(scenario.get("weekend_days") or [])
-        for day in range(1, 8):
-            marker = "🟢" if day in selected else "🔴"
-            day_row.append({"text": f"{marker} {self.DAY_LABELS[day]}", "callback_data": f"we:day:{day}:{scenario['id']}"})
-        rows.append(day_row)
-        rows.append([{"text": "Доп. выходные даты", "callback_data": f"we:hol:{scenario['id']}"}])
+        rows.extend(self._weekday_toggle_rows(selected, "we:day:", suffix=f":{scenario['id']}"))
+        rows.append([{"text": "Доп. даты", "callback_data": f"we:hol:{scenario['id']}"}])
         mode = scenario.get("active_day_mode") or "always"
         rows.append(
             [
-                {"text": ("🟢 " if mode == "weekends" else "⚪ ") + "Выходные", "callback_data": f"we:mode:weekends:{scenario['id']}"},
-                {"text": ("🟢 " if mode == "weekdays" else "⚪ ") + "Будни", "callback_data": f"we:mode:weekdays:{scenario['id']}"},
+                {"text": ("🟢 " if mode == "weekends" else "⚪ ") + "Отмеченные дни", "callback_data": f"we:mode:weekends:{scenario['id']}"},
+                {"text": ("🟢 " if mode == "weekdays" else "⚪ ") + "Остальные дни", "callback_data": f"we:mode:weekdays:{scenario['id']}"},
             ]
         )
         rows.append([{"text": ("🟢 " if mode == "always" else "⚪ ") + "Всегда отвечать", "callback_data": f"we:mode:always:{scenario['id']}"}])
@@ -264,11 +275,15 @@ class PanelRenderer:
                 "Введите время в формате чч:мм. Можно указывать до 100 часов."
             )
         if step == "weekend_rules":
-            return f"{title}\n\nНужно ли сценарию учитывать будни и выходные?"
+            return (
+                f"{title}\n\n"
+                "Нужно ли ограничивать сценарий по дням недели?\n"
+                "Например, бот может отвечать только когда у вас выходные."
+            )
         if step == "weekend_days":
             return (
                 f"{title}\n\n"
-                "Выберите дни недели, которые считаются выходными.\n"
+                "Отметьте дни, когда бот может работать по этому сценарию.\n"
                 "Кнопки можно переключать сколько угодно. Когда закончите, нажмите «Дальше»."
             )
         if step == "holiday_dates":
@@ -276,7 +291,7 @@ class PanelRenderer:
             current = "\n".join(holidays) if holidays else "Пока ничего не указано."
             return (
                 f"{title}\n\n"
-                "Отправьте дополнительные даты выходных в формате ДД.ММ, по одной в строке.\n"
+                "Отправьте дополнительные даты в формате ДД.ММ, по одной в строке.\n"
                 "Это можно будет изменить позже.\n\n"
                 f"Сейчас:\n{current}"
             )
@@ -296,7 +311,7 @@ class PanelRenderer:
                 f"Пауза перед ответом: {draft.get('steel_pause_minutes', 'не указано')} мин.\n"
                 f"Повторные ответы: {'нет' if draft.get('not_answer_twice', True) else 'да'}\n"
                 f"Горячая пауза: {draft.get('hot_pause_label') or 'выключена'}\n"
-                f"Выходные и дни: {draft.get('day_mode_label') or 'не настроены'}\n"
+                f"Расписание по дням: {draft.get('day_mode_label') or 'не настроены'}\n"
                 f"Рабочее время: {draft.get('work_hours_label') or 'без ограничения'}\n\n"
                 "Все готово?"
             )
@@ -328,11 +343,7 @@ class PanelRenderer:
             )
         elif step == "weekend_days":
             selected = set(draft.get("weekend_days") or [])
-            row: list[dict] = []
-            for day in range(1, 8):
-                marker = "🟢" if day in selected else "🔴"
-                row.append({"text": f"{marker} {self.DAY_LABELS[day]}", "callback_data": f"wiz:wday:{day}"})
-            rows.append(row)
+            rows.extend(self._weekday_toggle_rows(selected, "wiz:wday:"))
             rows.append([{"text": "Дальше", "callback_data": "wiz:next:holiday_dates"}])
         elif step == "holiday_dates":
             rows.extend(
@@ -344,8 +355,8 @@ class PanelRenderer:
         elif step == "active_day_mode":
             rows.extend(
                 [
-                    [{"text": "Отвечать только в выходные", "callback_data": "wiz:daymode:weekends"}],
-                    [{"text": "Отвечать только в будни", "callback_data": "wiz:daymode:weekdays"}],
+                    [{"text": "Отвечать только в отмеченные дни", "callback_data": "wiz:daymode:weekends"}],
+                    [{"text": "Отвечать только в остальные дни", "callback_data": "wiz:daymode:weekdays"}],
                     [{"text": "Всегда отвечать", "callback_data": "wiz:daymode:always"}],
                 ]
             )
