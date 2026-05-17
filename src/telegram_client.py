@@ -43,6 +43,9 @@ class TelegramClient:
             raise RuntimeError(f"Telegram API error for sendDocument: {body}")
         return body["result"]
 
+    async def delete_message(self, chat_id: int, message_id: int) -> None:
+        await self.call("deleteMessage", {"chat_id": chat_id, "message_id": message_id})
+
     async def send_message(
         self,
         chat_id: int,

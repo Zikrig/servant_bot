@@ -15,6 +15,8 @@ class BotService:
     TIME_RE = re.compile(r"^(?P<hour>\d{1,3}):(?P<minute>\d{2})$")
     DATE_RE = re.compile(r"^(0[1-9]|[12]\d|3[01])\.(0[1-9]|1[0-2])$")
     MOSCOW_TZ = timezone(timedelta(hours=3))
+    WIZARD_INPUT_ACK_TEXT = "Спасибо за ответ!"
+    WIZARD_INPUT_ACK_DELETE_SECONDS = 3
 
     def __init__(
         self,
@@ -263,7 +265,109 @@ class BotService:
             return int(scenario_id)
         return await self.scenarios.add_scenario(user_id, payload)
 
-    async def _handle_wizard_text_input(self, chat_id: int, user_id: int, text: str) -> bool:
+    def _schedule_wizard_input_ack(self, chat_id: int, user_message_id: int) -> None:
+        asyncio.create_task(self._acknowledge_wizard_input(chat_id, user_message_id))
+
+    async def _acknowledge_wizard_input(self, chat_id: int, user_message_id: int) -> None:
+        try:
+            reply = await self.telegram.send_message(chat_id, self.WIZARD_INPUT_ACK_TEXT)
+        except Exception:
+            self.logger.exception("Failed to send wizard input acknowledgement. chat_id=%s", chat_id)
+            return
+        reply_id = reply.get("message_id")
+        await asyncio.sleep(self.WIZARD_INPUT_ACK_DELETE_SECONDS)
+        for message_id in (user_message_id, reply_id):
+            if message_id is None:
+                continue
+            try:
+                await self.telegram.delete_message(chat_id, int(message_id))
+            except Exception:
+                self.logger.debug(
+                    "Could not delete wizard ack message. chat_id=%s message_id=%s",
+                    chat_id,
+                    message_id,
+                    exc_info=True,
+                )
+
+    async def _apply_wizard_text_step(
+        self,
+        chat_id: int,
+        user_id: int,
+        *,
+        step: str,
+        text: str,
+        draft: dict,
+        mode: str,
+    ) -> bool:
+        if step == "title":
+            draft["title"] = text.strip()
+            await self.storage.update_chat_state(user_id, draft_data=draft)
+            if mode == "edit_title":
+                await self._save_draft(user_id, draft)
+                await self._show_view(chat_id, user_id, "scenario_card", pending_field=None, draft_data={}, step_stack=[])
+                return True
+            await self._wizard_next(chat_id, user_id, "reply_text")
+            return True
+        if step == "reply_text":
+            draft["reply_text"] = text.strip()
+            await self.storage.update_chat_state(user_id, draft_data=draft)
+            if mode == "edit_text":
+                await self._save_draft(user_id, draft)
+                await self._show_view(chat_id, user_id, "scenario_card", pending_field=None, draft_data={}, step_stack=[])
+                return True
+            await self._wizard_next(chat_id, user_id, "template")
+            return True
+        if step == "steel_pause":
+            draft["steel_pause_minutes"] = int(text.strip())
+            await self.storage.update_chat_state(user_id, draft_data=draft)
+            if mode == "edit_steel":
+                await self._save_draft(user_id, draft)
+                await self._show_view(chat_id, user_id, "scenario_card", pending_field=None, draft_data={}, step_stack=[])
+                return True
+            if draft.get("template_code") in {"away", "soon"}:
+                await self._wizard_next(chat_id, user_id, "weekend_rules")
+            else:
+                await self._wizard_next(chat_id, user_id, "repeat")
+            return True
+        if step == "hot_pause":
+            draft["hot_pause_minutes"] = self._parse_wait_time(text)
+            await self.storage.update_chat_state(user_id, draft_data=draft)
+            if mode == "edit_repeat":
+                await self._save_draft(user_id, draft)
+                await self._show_view(chat_id, user_id, "scenario_card", pending_field=None, draft_data={}, step_stack=[])
+                return True
+            await self._wizard_next(chat_id, user_id, "weekend_rules")
+            return True
+        if step == "holiday_dates":
+            draft["extra_holidays"] = self._parse_holidays(text)
+            await self.storage.update_chat_state(user_id, draft_data=draft)
+            if mode == "edit_holidays":
+                await self._save_draft(user_id, draft)
+                await self._show_view(chat_id, user_id, "weekend_menu", pending_field=None, draft_data={}, step_stack=[])
+                return True
+            await self._wizard_next(chat_id, user_id, "active_day_mode")
+            return True
+        if step == "work_start":
+            draft["work_start"] = self._parse_clock_time(text)
+            await self.storage.update_chat_state(user_id, draft_data=draft)
+            if mode == "edit_work_start":
+                await self._save_draft(user_id, draft)
+                await self._show_view(chat_id, user_id, "work_menu", pending_field=None, draft_data={}, step_stack=[])
+                return True
+            await self._wizard_next(chat_id, user_id, "work_end")
+            return True
+        if step == "work_end":
+            draft["work_end"] = self._parse_clock_time(text)
+            await self.storage.update_chat_state(user_id, draft_data=draft)
+            if mode == "edit_work_end":
+                await self._save_draft(user_id, draft)
+                await self._show_view(chat_id, user_id, "work_menu", pending_field=None, draft_data={}, step_stack=[])
+                return True
+            await self._wizard_next(chat_id, user_id, "confirm")
+            return True
+        return False
+
+    async def _handle_wizard_text_input(self, chat_id: int, user_id: int, text: str, *, user_message_id: int | None = None) -> bool:
         state = await self.storage.get_chat_state(user_id)
         if state.get("current_view") != "wizard":
             return False
@@ -273,76 +377,22 @@ class BotService:
         if not step:
             return False
         try:
-            if step == "title":
-                draft["title"] = text.strip()
-                await self.storage.update_chat_state(user_id, draft_data=draft)
-                if mode == "edit_title":
-                    await self._save_draft(user_id, draft)
-                    await self._show_view(chat_id, user_id, "scenario_card", pending_field=None, draft_data={}, step_stack=[])
-                    return True
-                await self._wizard_next(chat_id, user_id, "reply_text")
-                return True
-            if step == "reply_text":
-                draft["reply_text"] = text.strip()
-                await self.storage.update_chat_state(user_id, draft_data=draft)
-                if mode == "edit_text":
-                    await self._save_draft(user_id, draft)
-                    await self._show_view(chat_id, user_id, "scenario_card", pending_field=None, draft_data={}, step_stack=[])
-                    return True
-                await self._wizard_next(chat_id, user_id, "template")
-                return True
-            if step == "steel_pause":
-                draft["steel_pause_minutes"] = int(text.strip())
-                await self.storage.update_chat_state(user_id, draft_data=draft)
-                if mode == "edit_steel":
-                    await self._save_draft(user_id, draft)
-                    await self._show_view(chat_id, user_id, "scenario_card", pending_field=None, draft_data={}, step_stack=[])
-                    return True
-                if draft.get("template_code") in {"away", "soon"}:
-                    await self._wizard_next(chat_id, user_id, "weekend_rules")
-                else:
-                    await self._wizard_next(chat_id, user_id, "repeat")
-                return True
-            if step == "hot_pause":
-                draft["hot_pause_minutes"] = self._parse_wait_time(text)
-                await self.storage.update_chat_state(user_id, draft_data=draft)
-                if mode == "edit_repeat":
-                    await self._save_draft(user_id, draft)
-                    await self._show_view(chat_id, user_id, "scenario_card", pending_field=None, draft_data={}, step_stack=[])
-                    return True
-                await self._wizard_next(chat_id, user_id, "weekend_rules")
-                return True
-            if step == "holiday_dates":
-                draft["extra_holidays"] = self._parse_holidays(text)
-                await self.storage.update_chat_state(user_id, draft_data=draft)
-                if mode == "edit_holidays":
-                    await self._save_draft(user_id, draft)
-                    await self._show_view(chat_id, user_id, "weekend_menu", pending_field=None, draft_data={}, step_stack=[])
-                    return True
-                await self._wizard_next(chat_id, user_id, "active_day_mode")
-                return True
-            if step == "work_start":
-                draft["work_start"] = self._parse_clock_time(text)
-                await self.storage.update_chat_state(user_id, draft_data=draft)
-                if mode == "edit_work_start":
-                    await self._save_draft(user_id, draft)
-                    await self._show_view(chat_id, user_id, "work_menu", pending_field=None, draft_data={}, step_stack=[])
-                    return True
-                await self._wizard_next(chat_id, user_id, "work_end")
-                return True
-            if step == "work_end":
-                draft["work_end"] = self._parse_clock_time(text)
-                await self.storage.update_chat_state(user_id, draft_data=draft)
-                if mode == "edit_work_end":
-                    await self._save_draft(user_id, draft)
-                    await self._show_view(chat_id, user_id, "work_menu", pending_field=None, draft_data={}, step_stack=[])
-                    return True
-                await self._wizard_next(chat_id, user_id, "confirm")
-                return True
+            applied = await self._apply_wizard_text_step(
+                chat_id,
+                user_id,
+                step=step,
+                text=text,
+                draft=draft,
+                mode=mode,
+            )
         except ValueError as exc:
             await self.telegram.send_message(chat_id, str(exc))
             return True
-        return False
+        if not applied:
+            return False
+        if user_message_id is not None:
+            self._schedule_wizard_input_ack(chat_id, user_message_id)
+        return True
 
     async def handle_start(self, chat_id: int, telegram_user_id: int) -> None:
         user = await self.storage.get_or_create_user(telegram_user_id)
@@ -384,7 +434,12 @@ class BotService:
                     selected_scenario_id=None,
                 )
                 return
-            consumed = await self._handle_wizard_text_input(chat_id, user["id"], text)
+            consumed = await self._handle_wizard_text_input(
+                chat_id,
+                user["id"],
+                text,
+                user_message_id=message.get("message_id"),
+            )
             if consumed:
                 return
             await self._render_panel(chat_id, user["id"])
