@@ -42,6 +42,8 @@ def parse_start_language(text: str) -> str | None:
     for prefix in ("lan_", "lan=", "lan-"):
         if payload.startswith(prefix):
             return normalize_locale(payload[len(prefix) :])
+    if payload in SUPPORTED_LOCALES or payload == "es":
+        return normalize_locale(payload)
     return None
 
 

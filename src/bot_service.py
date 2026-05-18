@@ -247,7 +247,15 @@ class BotService:
                 )
                 return
             except Exception as exc:  # noqa: BLE001
-                self.logger.warning("Failed to edit panel message, sending a new one: %s", exc)
+                self.logger.warning(
+                    "Failed to edit panel message %s, sending a new one: %s",
+                    panel_message_id,
+                    exc,
+                )
+                try:
+                    await self.telegram.delete_message(chat_id, int(panel_message_id))
+                except Exception:
+                    pass
 
         sent = await self.telegram.send_message(chat_id, text, reply_markup=markup, parse_mode=parse_mode)
         await self.storage.update_chat_state(user_id, panel_message_id=sent["message_id"])
@@ -667,15 +675,15 @@ class BotService:
             return
         if chat_type == "private":
             text = self._reply_text(message)
+            if text.lower().startswith("/start"):
+                await self.handle_start(chat_id, telegram_user_id, start_text=text)
+                return
             user = await self.storage.get_or_create_user(telegram_user_id)
             if self._user_needs_language_pick(user):
                 await self._show_language_welcome(chat_id, user["id"])
                 return
             self._sync_locale(user)
             normalized = text.lower()
-            if normalized.startswith("/start"):
-                await self.handle_start(chat_id, telegram_user_id, start_text=text)
-                return
             if normalized == "/adm" or normalized.startswith("/adm@"):
                 if telegram_user_id not in admin_telegram_id_set():
                     await self.telegram.send_message(chat_id, self.panel.t.ADM_ACCESS_DENIED)

@@ -79,12 +79,12 @@ class TelegramClient:
             "message_id": message_id,
             "text": text,
         }
-        if reply_markup:
+        if reply_markup is not None:
             payload["reply_markup"] = reply_markup
         if business_connection_id:
             payload["business_connection_id"] = business_connection_id
-        if parse_mode:
-            payload["parse_mode"] = parse_mode
+        # Clear HTML/MD from a previous panel edit when switching to plain text.
+        payload["parse_mode"] = parse_mode or ""
         return await self.call("editMessageText", payload)
 
     async def answer_callback_query(self, callback_query_id: str, text: str | None = None, show_alert: bool = False) -> None:
