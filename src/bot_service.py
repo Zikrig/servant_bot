@@ -139,21 +139,14 @@ class BotService:
 
     def _enrich_draft_labels(self, draft: dict) -> dict:
         result = dict(draft)
-        hot_pause = result.get("hot_pause_minutes")
-        result["hot_pause_label"] = "выключена" if hot_pause is None else f"{hot_pause // 60:02d}:{hot_pause % 60:02d}"
         if result.get("use_weekend_rules"):
-            mode_map = {
-                "always": "Всегда отвечать",
-                "weekdays": "Только в остальные дни",
-                "weekends": "Только в отмеченные дни",
-            }
-            result["day_mode_label"] = mode_map.get(result.get("active_day_mode"), "Всегда отвечать")
+            result["day_mode_label"] = self.panel.format_day_summary(result)
         else:
-            result["day_mode_label"] = "без разделения на дни"
+            result["day_mode_label"] = "отключено"
         if result.get("use_work_hours") and result.get("work_start") and result.get("work_end"):
             result["work_hours_label"] = self.panel._format_work_hours_range(result)
         else:
-            result["work_hours_label"] = "без ограничения"
+            result["work_hours_label"] = "отключено"
         return result
 
     async def _render_panel(self, chat_id: int, user_id: int) -> None:

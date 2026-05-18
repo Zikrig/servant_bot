@@ -76,6 +76,24 @@ class PanelRenderer:
         return f"разрешено, повторно не раньше чем через {hours:02d}:{minutes:02d}"
 
     @staticmethod
+    def format_repeat_confirm_label(draft: dict) -> str:
+        if draft.get("not_answer_twice", True):
+            return "нет"
+        hot_pause = draft.get("hot_pause_minutes")
+        if hot_pause is None:
+            return "да, сразу"
+        return f"да, {PanelRenderer.format_delay_phrase(int(hot_pause))}"
+
+    @staticmethod
+    def format_delay_phrase(minutes: int) -> str:
+        hours, mins = divmod(minutes, 60)
+        if hours and mins:
+            return f"через {hours} ч. {mins} мин."
+        if hours:
+            return f"через {hours} {'час' if hours == 1 else 'часа' if 2 <= hours <= 4 else 'часов'}"
+        return f"через {mins} {'минуту' if mins == 1 else 'минуты' if 2 <= mins <= 4 else 'минут'}"
+
+    @staticmethod
     def _format_clock(value: str) -> str:
         hour_str, minute_str = value.split(":", 1)
         return f"{int(hour_str)}:{int(minute_str):02d}"
@@ -158,7 +176,7 @@ class PanelRenderer:
             "- бот должен быть администратором в нужном чате;\n"
             "- владелец сценария должен быть зарегистрирован у бота;\n"
             "- одновременно у вас может быть включен только один сценарий, чтобы не было конфликта правил;\n"
-            "- текст ответа сохраняется с переносами строк, но без вложений;\n"
+            "- картинки в тексте ответа пока не поддерживаются;\n"
             f"- расписание по дням: {self._SCHEDULE_DAY_NOTE}\n"
             f"- рабочее время бота: {self._WORK_HOURS_NOTE}"
         )
@@ -306,7 +324,7 @@ class PanelRenderer:
                 return (
                     f"{title}\n\n"
                     "Отправьте текст, которым бот должен отвечать.\n"
-                    "Сохранятся переносы строк, но вложения не сохраняются.\n\n"
+                    "Картинки пока не поддерживаются.\n\n"
                     "Например:\n"
                     "<i>Я отвечу через минуту. Что у вас за вопрос?</i>\n"
                     "или же:\n"
@@ -316,7 +334,7 @@ class PanelRenderer:
                 )
             return (
                 f"{title}\n\nШаг 2. Отправьте текст, которым бот должен отвечать.\n"
-                "Сохранятся переносы строк, но вложения не сохраняются."
+                "Картинки пока не поддерживаются."
             )
         if step == "template":
             return (
@@ -386,18 +404,31 @@ class PanelRenderer:
                 f"{self._WORK_HOURS_NOTE}"
             )
         if step == "confirm":
-            return (
-                f"{title}\n\n"
-                f"Название: {draft.get('title') or 'не указано'}\n"
-                f"Текст ответа:\n{draft.get('reply_text') or 'не указано'}\n\n"
-                f"Пауза перед ответом: {draft.get('steel_pause_minutes', 'не указано')} мин.\n"
-                f"Повторные ответы: {'нет' if draft.get('not_answer_twice', True) else 'да'}\n"
-                f"Горячая пауза: {draft.get('hot_pause_label') or 'выключена'}\n"
-                f"Расписание по дням: {draft.get('day_mode_label') or 'не настроены'}\n"
-                f"Рабочее время бота: {draft.get('work_hours_label') or 'без ограничения'}\n\n"
-                "Все готово?"
-            )
+            return self.build_wizard_confirm_text(draft, editing=editing)
         return title
+
+    def build_wizard_confirm_text(self, draft: dict, *, editing: bool = False) -> str:
+        title = "Редактирование автоответчика" if editing else "Новый автоответчик"
+        name = html.escape(draft.get("title") or "не указано")
+        reply_text = draft.get("reply_text") or "не указано"
+        steel_pause = draft.get("steel_pause_minutes", "не указано")
+        repeat = html.escape(self.format_repeat_confirm_label(draft))
+        day_mode = draft.get("day_mode_label") or "отключено"
+        work_hours = draft.get("work_hours_label") or "отключено"
+        if day_mode == "отключено":
+            day_block = f"<b>Расписание по дням:</b> отключено"
+        else:
+            day_block = f"<b>Расписание по дням:</b>\n{day_mode}"
+        return (
+            f"{title}\n\n"
+            f"<b>Название:</b> {name}\n"
+            f"<b>Текст ответа:</b>\n{reply_text}\n\n"
+            f"<b>Пауза перед ответом:</b> {steel_pause} мин.\n"
+            f"<b>Повторные ответы:</b> {repeat}\n"
+            f"{day_block}\n"
+            f"<b>Рабочее время бота:</b> {html.escape(work_hours)}\n\n"
+            "Все готово?"
+        )
 
     @staticmethod
     def panel_parse_mode(current_view: str, *, step: str | None = None, draft: dict | None = None, editing: bool = False) -> str | None:
@@ -405,6 +436,8 @@ class PanelRenderer:
             return "HTML"
         if current_view != "wizard":
             return None
+        if step == "confirm":
+            return "HTML"
         if step == "steel_pause":
             return "HTML"
         if step == "reply_text":
