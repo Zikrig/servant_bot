@@ -54,6 +54,15 @@ BTN_SETTINGS = "Настройки"
 SETTINGS_MENU_TITLE = "Настройки"
 SETTINGS_MENU_BODY = "Выберите раздел:"
 BTN_SETTINGS_LANGUAGE = "🌐 Язык"
+BTN_SETTINGS_TIMEZONE = "🕐 Часовой пояс"
+
+TIMEZONE_NOT_SET = "не указан"
+TIMEZONE_MENU_BODY = "Текущий часовой пояс: {current}\n\nВыберите смещение от UTC:"
+TIMEZONE_GATE_BODY = (
+    "Для настройки расписания по дням и часам укажите ваш часовой пояс.\n\n"
+    "Текущий: {current}\n\n"
+    "Выберите смещение от UTC:"
+)
 
 LANGUAGE_MENU_TITLE = "Язык"
 LANGUAGE_MENU_BODY = "Текущий язык: {current}\n\nВыберите язык интерфейса:"

@@ -2,7 +2,15 @@ from __future__ import annotations
 
 import html
 
-from config.i18n import DEFAULT_LOCALE, LOCALE_EMOJI, WELCOME_LANGUAGE_PROMPT, load_locale
+from config.i18n import (
+    DEFAULT_LOCALE,
+    LOCALE_EMOJI,
+    UTC_OFFSET_HOURS,
+    WELCOME_LANGUAGE_PROMPT,
+    format_utc_offset,
+    format_utc_offset_minutes,
+    load_locale,
+)
 
 
 class PanelRenderer:
@@ -149,9 +157,41 @@ class PanelRenderer:
         return {
             "inline_keyboard": [
                 [{"text": self.t.BTN_SETTINGS_LANGUAGE, "callback_data": "menu:language"}],
+                [{"text": self.t.BTN_SETTINGS_TIMEZONE, "callback_data": "menu:timezone"}],
                 [{"text": self.t.BTN_BACK, "callback_data": "menu:main"}],
             ]
         }
+
+    def _timezone_current_label(self, offset_minutes: int | None) -> str:
+        if offset_minutes is None:
+            return self.t.TIMEZONE_NOT_SET
+        return format_utc_offset_minutes(offset_minutes)
+
+    def build_timezone_menu_text(self, offset_minutes: int | None, *, gate: bool = False) -> str:
+        current = self._timezone_current_label(offset_minutes)
+        if gate:
+            return self.t.TIMEZONE_GATE_BODY.format(current=current)
+        return self.t.TIMEZONE_MENU_BODY.format(current=current)
+
+    def build_timezone_menu_markup(self, offset_minutes: int | None, *, back_callback: str) -> dict:
+        rows: list[list[dict]] = []
+        row: list[dict] = []
+        for hours in UTC_OFFSET_HOURS:
+            minutes = hours * 60
+            marker = "🟢 " if offset_minutes == minutes else ""
+            row.append(
+                {
+                    "text": f"{marker}{format_utc_offset(hours)}",
+                    "callback_data": f"set:tz:{minutes}",
+                }
+            )
+            if len(row) == 4:
+                rows.append(row)
+                row = []
+        if row:
+            rows.append(row)
+        rows.append([{"text": self.t.BTN_BACK, "callback_data": back_callback}])
+        return {"inline_keyboard": rows}
 
     def build_language_menu_text(self, current_locale: str) -> str:
         emoji = LOCALE_EMOJI.get(current_locale, "")

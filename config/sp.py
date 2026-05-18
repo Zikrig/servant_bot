@@ -56,6 +56,15 @@ BTN_SETTINGS = "Ajustes"
 SETTINGS_MENU_TITLE = "Ajustes"
 SETTINGS_MENU_BODY = "Elija una sección:"
 BTN_SETTINGS_LANGUAGE = "🌐 Idioma"
+BTN_SETTINGS_TIMEZONE = "🕐 Zona horaria"
+
+TIMEZONE_NOT_SET = "no indicada"
+TIMEZONE_MENU_BODY = "Zona horaria actual: {current}\n\nElija el desplazamiento UTC:"
+TIMEZONE_GATE_BODY = (
+    "Para configurar días y horarios, indique su zona horaria.\n\n"
+    "Actual: {current}\n\n"
+    "Elija el desplazamiento UTC:"
+)
 
 LANGUAGE_MENU_TITLE = "Idioma"
 LANGUAGE_MENU_BODY = "Idioma actual: {current}\n\nElija el idioma de la interfaz:"

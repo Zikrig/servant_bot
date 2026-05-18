@@ -102,6 +102,14 @@ class Storage:
             )
             await conn.commit()
 
+    async def update_user_timezone(self, user_id: int, offset_minutes: int) -> None:
+        async with aiosqlite.connect(self.db_path) as conn:
+            await conn.execute(
+                "UPDATE users SET timezone_offset_minutes = ? WHERE id = ?",
+                (int(offset_minutes), user_id),
+            )
+            await conn.commit()
+
     async def get_user_by_telegram_id(self, telegram_user_id: int) -> dict | None:
         async with aiosqlite.connect(self.db_path) as conn:
             conn.row_factory = aiosqlite.Row
@@ -641,7 +649,8 @@ class Storage:
                 SELECT cs.*, s.title, s.reply_text, s.steel_pause_minutes, s.not_answer_twice,
                        s.hot_pause_minutes, s.use_weekend_rules, s.weekend_days, s.extra_holidays,
                        s.active_day_mode, s.use_work_hours, s.work_start, s.work_end, s.template_code,
-                       s.is_enabled, u.telegram_user_id AS owner_telegram_id
+                       s.is_enabled, u.telegram_user_id AS owner_telegram_id,
+                       u.timezone_offset_minutes
                 FROM conversation_state cs
                 JOIN scenarios s ON s.id = cs.scenario_id
                 JOIN users u ON u.id = cs.owner_user_id

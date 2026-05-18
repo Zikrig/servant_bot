@@ -14,6 +14,22 @@ LOCALE_EMOJI = {
 
 WELCOME_LANGUAGE_PROMPT = "👋\n\nВыберите язык · Choose language · Elige idioma"
 
+# Whole-hour UTC offsets from UTC-12 through UTC+14 (27 zones).
+UTC_OFFSET_HOURS = tuple(range(-12, 15))
+DEFAULT_TIMEZONE_OFFSET_MINUTES = 180  # UTC+3, legacy default for unset users
+
+
+def format_utc_offset(hours: int) -> str:
+    if hours == 0:
+        return "UTC"
+    return f"UTC{hours:+d}"
+
+
+def format_utc_offset_minutes(offset_minutes: int | None) -> str:
+    if offset_minutes is None:
+        return ""
+    return format_utc_offset(int(offset_minutes) // 60)
+
 
 def normalize_locale(code: str | None) -> str:
     if not code:

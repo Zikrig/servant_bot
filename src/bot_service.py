@@ -5,7 +5,13 @@ import logging
 import re
 from datetime import datetime, timedelta, timezone
 
-from config.i18n import LOCALE_EMOJI, build_bot_deep_link, normalize_locale, parse_start_language
+from config.i18n import (
+    DEFAULT_TIMEZONE_OFFSET_MINUTES,
+    LOCALE_EMOJI,
+    build_bot_deep_link,
+    normalize_locale,
+    parse_start_language,
+)
 from src.config import admin_telegram_id_set
 from src.panel_renderer import PanelRenderer
 from src.scenario_manager import ScenarioManager
@@ -17,7 +23,7 @@ from src.telegram_text import message_to_html
 class BotService:
     TIME_RE = re.compile(r"^(?P<hour>\d{1,3}):(?P<minute>\d{2})$")
     DATE_RE = re.compile(r"^(0[1-9]|[12]\d|3[01])\.(0[1-9]|1[0-2])$")
-    MOSCOW_TZ = timezone(timedelta(hours=3))
+    DEFAULT_TZ_OFFSET_MINUTES = DEFAULT_TIMEZONE_OFFSET_MINUTES
     WIZARD_EPHEMERAL_USER_DELETE_SECONDS = 1.5
     WIZARD_EPHEMERAL_BOT_DELETE_SECONDS = 3
     WIZARD_BUTTON_ONLY_STEPS = frozenset(
@@ -56,6 +62,19 @@ class BotService:
 
     def _sync_locale(self, user: dict | None) -> None:
         self.panel.set_locale(normalize_locale(user.get("language") if user else None))
+
+    @staticmethod
+    def _user_has_timezone(user: dict | None) -> bool:
+        return user is not None and user.get("timezone_offset_minutes") is not None
+
+    @staticmethod
+    def _timezone_offset_minutes(user: dict | None) -> int:
+        if user is None or user.get("timezone_offset_minutes") is None:
+            return BotService.DEFAULT_TZ_OFFSET_MINUTES
+        return int(user["timezone_offset_minutes"])
+
+    def _user_timezone(self, user: dict | None) -> timezone:
+        return timezone(timedelta(minutes=self._timezone_offset_minutes(user)))
 
     @staticmethod
     def _utc_now() -> datetime:
@@ -198,6 +217,16 @@ class BotService:
         elif current_view == "language":
             text = self.panel.build_language_menu_text(current_locale)
             markup = self.panel.build_language_menu_markup(current_locale)
+        elif current_view == "timezone":
+            offset = user.get("timezone_offset_minutes") if user else None
+            text = self.panel.build_timezone_menu_text(offset, gate=False)
+            markup = self.panel.build_timezone_menu_markup(offset, back_callback="menu:settings")
+        elif current_view == "timezone_gate":
+            offset = user.get("timezone_offset_minutes") if user else None
+            text = self.panel.build_timezone_menu_text(offset, gate=True)
+            scenario_id = state.get("selected_scenario_id")
+            back_callback = f"sc:view:{scenario_id}" if scenario_id else "wiz:back"
+            markup = self.panel.build_timezone_menu_markup(offset, back_callback=back_callback)
         elif current_view == "help":
             text = self.panel.build_help_menu_text()
             markup = self.panel.build_help_menu_markup()
@@ -313,7 +342,69 @@ class BotService:
         else:
             await self._wizard_next(chat_id, user_id, "repeat")
 
+    async def _gate_timezone(
+        self,
+        chat_id: int,
+        user_id: int,
+        user: dict,
+        *,
+        return_action: str,
+        **state_updates: object,
+    ) -> bool:
+        if self._user_has_timezone(user):
+            return False
+        await self.storage.update_chat_state(user_id, pending_action=return_action, **state_updates)
+        await self._show_view(chat_id, user_id, "timezone_gate")
+        return True
+
+    async def _open_weekend_menu(self, chat_id: int, user_id: int, user: dict, scenario_id: int) -> None:
+        if await self._gate_timezone(
+            chat_id,
+            user_id,
+            user,
+            return_action="tz_return:view:weekend_menu",
+            selected_scenario_id=scenario_id,
+        ):
+            return
+        await self._show_view(chat_id, user_id, "weekend_menu", selected_scenario_id=scenario_id)
+
+    async def _open_work_menu(self, chat_id: int, user_id: int, user: dict, scenario_id: int) -> None:
+        if await self._gate_timezone(
+            chat_id,
+            user_id,
+            user,
+            return_action="tz_return:view:work_menu",
+            selected_scenario_id=scenario_id,
+        ):
+            return
+        await self._show_view(chat_id, user_id, "work_menu", selected_scenario_id=scenario_id)
+
+    async def _continue_after_timezone(self, chat_id: int, user_id: int, return_action: str | None) -> None:
+        state = await self.storage.get_chat_state(user_id)
+        scenario_id = state.get("selected_scenario_id")
+        if return_action == "tz_return:view:weekend_menu" and scenario_id:
+            await self._show_view(chat_id, user_id, "weekend_menu", selected_scenario_id=scenario_id, pending_action=None)
+            return
+        if return_action == "tz_return:view:work_menu" and scenario_id:
+            await self._show_view(chat_id, user_id, "work_menu", selected_scenario_id=scenario_id, pending_action=None)
+            return
+        if return_action and return_action.startswith("tz_return:wizard:"):
+            step = return_action.rsplit(":", 1)[-1]
+            await self.storage.update_chat_state(user_id, pending_action=None)
+            await self._wizard_next(chat_id, user_id, step)
+            return
+        await self._show_view(chat_id, user_id, "timezone", pending_action=None)
+
     async def _wizard_next(self, chat_id: int, user_id: int, next_step: str) -> None:
+        if next_step in {"weekend_rules", "work_hours"}:
+            user = await self.storage.get_user_by_id(user_id)
+            if user and await self._gate_timezone(
+                chat_id,
+                user_id,
+                user,
+                return_action=f"tz_return:wizard:{next_step}",
+            ):
+                return
         state = await self.storage.get_chat_state(user_id)
         stack = list(state.get("step_stack") or [])
         current_step = state.get("pending_field")
@@ -736,7 +827,10 @@ class BotService:
         if cached:
             scenario = await self.storage.get_enabled_scenario(cached["owner_user_id"])
             if scenario:
+                owner_user = await self.storage.get_user_by_id(cached["owner_user_id"])
                 cached["scenario"] = scenario
+                if owner_user:
+                    cached["timezone_offset_minutes"] = owner_user.get("timezone_offset_minutes")
                 return cached
             self.logger.info(
                 "Business connection %s resolved from cache, but owner_user_id=%s has no enabled scenario.",
@@ -781,6 +875,7 @@ class BotService:
             "can_read_messages": bool(rights.get("can_read_messages")),
             "raw_rights": rights,
             "scenario": scenario,
+            "timezone_offset_minutes": user.get("timezone_offset_minutes"),
         }
 
     async def handle_business_message(self, message: dict, *, source: str = "business_message") -> None:
@@ -836,7 +931,8 @@ class BotService:
         if not owner.get("can_reply"):
             self.logger.info("Business connection %s has no can_reply right.", business_connection_id)
             return
-        if not self._scenario_allows_time(scenario, message_dt):
+        owner_user = await self.storage.get_user_by_id(owner["owner_user_id"])
+        if not self._scenario_allows_time(scenario, message_dt, user=owner_user):
             self.logger.info(
                 "Business message blocked by schedule rules. connection=%s chat_id=%s scenario_id=%s",
                 business_connection_id,
@@ -895,8 +991,8 @@ class BotService:
             return local_dt - timedelta(days=1)
         return local_dt
 
-    def _scenario_allows_time(self, scenario: dict, now_dt: datetime) -> bool:
-        local_dt = now_dt.astimezone(self.MOSCOW_TZ)
+    def _scenario_allows_time(self, scenario: dict, now_dt: datetime, *, user: dict | None = None) -> bool:
+        local_dt = now_dt.astimezone(self._user_timezone(user))
         day_dt = self._local_dt_for_day_rules(scenario, local_dt)
         if scenario.get("use_weekend_rules"):
             weekend_days = {int(day) for day in scenario.get("weekend_days") or []}
@@ -983,7 +1079,8 @@ class BotService:
                     if last_customer and last_owner and last_owner >= last_customer:
                         await self.storage.clear_waiting_reply(chat_id=item["chat_id"], owner_user_id=item["owner_user_id"])
                         continue
-                    if not self._scenario_allows_time(item, now):
+                    tz_user = {"timezone_offset_minutes": item.get("timezone_offset_minutes")}
+                    if not self._scenario_allows_time(item, now, user=tz_user):
                         await self.storage.clear_waiting_reply(chat_id=item["chat_id"], owner_user_id=item["owner_user_id"])
                         continue
                     if not (item.get("reply_text") or "").strip():
@@ -1046,6 +1143,17 @@ class BotService:
             return
         if data == "menu:language":
             await self._show_view(chat_id, user_id, "language")
+            return
+        if data == "menu:timezone":
+            await self._show_view(chat_id, user_id, "timezone", pending_action=None)
+            return
+        if data.startswith("set:tz:"):
+            offset_minutes = int(data.rsplit(":", 1)[-1])
+            await self.storage.update_user_timezone(user_id, offset_minutes)
+            user["timezone_offset_minutes"] = offset_minutes
+            state = await self.storage.get_chat_state(user_id)
+            return_action = state.get("pending_action")
+            await self._continue_after_timezone(chat_id, user_id, return_action)
             return
         if data.startswith("set:lang:"):
             locale = normalize_locale(data.rsplit(":", 1)[-1])
@@ -1123,10 +1231,10 @@ class BotService:
                 await self._start_edit_wizard(chat_id, user_id, scenario, "repeat", "edit_repeat", "return:card")
                 return
             if field == "weekend":
-                await self._show_view(chat_id, user_id, "weekend_menu", selected_scenario_id=scenario_id)
+                await self._open_weekend_menu(chat_id, user_id, user, scenario_id)
                 return
             if field == "work":
-                await self._show_view(chat_id, user_id, "work_menu", selected_scenario_id=scenario_id)
+                await self._open_work_menu(chat_id, user_id, user, scenario_id)
                 return
 
         if data.startswith("we:toggle:"):

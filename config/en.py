@@ -54,6 +54,15 @@ BTN_SETTINGS = "Settings"
 SETTINGS_MENU_TITLE = "Settings"
 SETTINGS_MENU_BODY = "Choose a section:"
 BTN_SETTINGS_LANGUAGE = "🌐 Language"
+BTN_SETTINGS_TIMEZONE = "🕐 Time zone"
+
+TIMEZONE_NOT_SET = "not set"
+TIMEZONE_MENU_BODY = "Current time zone: {current}\n\nChoose a UTC offset:"
+TIMEZONE_GATE_BODY = (
+    "To configure day and hour schedules, set your time zone.\n\n"
+    "Current: {current}\n\n"
+    "Choose a UTC offset:"
+)
 
 LANGUAGE_MENU_TITLE = "Language"
 LANGUAGE_MENU_BODY = "Current language: {current}\n\nChoose interface language:"
