@@ -72,6 +72,7 @@ class TelegramClient:
         text: str,
         reply_markup: dict | None = None,
         business_connection_id: str | None = None,
+        parse_mode: str | None = None,
     ) -> dict[str, Any]:
         payload: dict[str, Any] = {
             "chat_id": chat_id,
@@ -82,6 +83,8 @@ class TelegramClient:
             payload["reply_markup"] = reply_markup
         if business_connection_id:
             payload["business_connection_id"] = business_connection_id
+        if parse_mode:
+            payload["parse_mode"] = parse_mode
         return await self.call("editMessageText", payload)
 
     async def answer_callback_query(self, callback_query_id: str, text: str | None = None, show_alert: bool = False) -> None:

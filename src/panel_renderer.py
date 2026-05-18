@@ -281,7 +281,13 @@ class PanelRenderer:
                 return (
                     f"{title}\n\n"
                     "Отправьте текст, которым бот должен отвечать.\n"
-                    "Сохранятся переносы строк, но вложения не сохраняются."
+                    "Сохранятся переносы строк, но вложения не сохраняются.\n\n"
+                    "Например:\n"
+                    "<i>Я отвечу через минуту. Что у вас за вопрос?</i>\n"
+                    "или же:\n"
+                    "<i>Добрый день! Прошу писать в мои рабочие часы - по будням с 9:00 до 18:00.</i>\n\n"
+                    "Обратите внимание, что вы можете настроить автоответчик довольно гибко — "
+                    "например, чтобы он работал только в ваши выходные или после смены."
                 )
             return (
                 f"{title}\n\nШаг 2. Отправьте текст, которым бот должен отвечать.\n"
@@ -372,6 +378,14 @@ class PanelRenderer:
                 "Все готово?"
             )
         return title
+
+    @staticmethod
+    def panel_parse_mode(current_view: str, *, step: str | None = None, draft: dict | None = None, editing: bool = False) -> str | None:
+        if current_view == "wizard" and step == "reply_text":
+            data = draft or {}
+            if data.get("_first_scenario") and not editing:
+                return "HTML"
+        return None
 
     def build_wizard_markup(self, step: str, draft: dict, *, editing: bool = False) -> dict:
         rows: list[list[dict]] = []

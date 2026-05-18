@@ -152,6 +152,7 @@ class BotService:
         selected_scenario_id = state.get("selected_scenario_id")
         selected_scenario = await self.storage.get_scenario(user_id, selected_scenario_id) if selected_scenario_id else None
         user = await self.storage.get_user_by_id(user_id)
+        parse_mode = None
 
         if current_view == "help":
             text = self.panel.build_help_text()
@@ -174,8 +175,10 @@ class BotService:
         elif current_view == "wizard":
             draft = self._enrich_draft_labels(state.get("draft_data") or {})
             step = state.get("pending_field") or "title"
-            text = self.panel.build_wizard_text(step, draft, editing=bool(draft.get("_editing_scenario_id")))
-            markup = self.panel.build_wizard_markup(step, draft, editing=bool(draft.get("_editing_scenario_id")))
+            editing = bool(draft.get("_editing_scenario_id"))
+            text = self.panel.build_wizard_text(step, draft, editing=editing)
+            markup = self.panel.build_wizard_markup(step, draft, editing=editing)
+            parse_mode = self.panel.panel_parse_mode(current_view, step=step, draft=draft, editing=editing)
         else:
             scenarios = await self.storage.list_scenarios(user_id)
             count = len(scenarios)
@@ -191,12 +194,13 @@ class BotService:
                     message_id=panel_message_id,
                     text=text,
                     reply_markup=markup,
+                    parse_mode=parse_mode,
                 )
                 return
             except Exception as exc:  # noqa: BLE001
                 self.logger.warning("Failed to edit panel message, sending a new one: %s", exc)
 
-        sent = await self.telegram.send_message(chat_id, text, reply_markup=markup)
+        sent = await self.telegram.send_message(chat_id, text, reply_markup=markup, parse_mode=parse_mode)
         await self.storage.update_chat_state(user_id, panel_message_id=sent["message_id"])
 
     async def _show_view(self, chat_id: int, user_id: int, view: str, **state_updates: object) -> None:
