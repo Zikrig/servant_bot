@@ -15,6 +15,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install -r requirements.txt
 
+COPY config ./config
 COPY src ./src
 
 RUN mkdir -p /data

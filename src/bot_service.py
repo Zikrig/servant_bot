@@ -5,6 +5,7 @@ import logging
 import re
 from datetime import datetime, timedelta, timezone
 
+from config import ru as t
 from src.panel_renderer import PanelRenderer
 from src.scenario_manager import ScenarioManager
 from src.storage import Storage
@@ -16,14 +17,11 @@ class BotService:
     TIME_RE = re.compile(r"^(?P<hour>\d{1,3}):(?P<minute>\d{2})$")
     DATE_RE = re.compile(r"^(0[1-9]|[12]\d|3[01])\.(0[1-9]|1[0-2])$")
     MOSCOW_TZ = timezone(timedelta(hours=3))
-    WIZARD_INPUT_ACK_TEXT = "Спасибо за ответ!"
-    WIZARD_PRESS_BUTTON_TEXT = "Пожалуйста, нажмите на кнопку"
     WIZARD_EPHEMERAL_USER_DELETE_SECONDS = 1.5
     WIZARD_EPHEMERAL_BOT_DELETE_SECONDS = 3
     WIZARD_BUTTON_ONLY_STEPS = frozenset(
         {"template", "repeat", "weekend_rules", "weekend_days", "active_day_mode", "work_hours", "confirm"}
     )
-    FIRST_SCENARIO_TITLE = "😊"
     DEFAULT_STEEL_PAUSE_MINUTES = 3
 
     def __init__(
@@ -74,11 +72,11 @@ class BotService:
     def _parse_wait_time(raw: str) -> int:
         match = BotService.TIME_RE.match(raw.strip())
         if not match:
-            raise ValueError("Введите время в формате чч:мм.")
+            raise ValueError(t.ERR_TIME_FORMAT)
         hour = int(match.group("hour"))
         minute = int(match.group("minute"))
         if hour > 100 or minute > 59:
-            raise ValueError("Время указано некорректно.")
+            raise ValueError(t.ERR_TIME_INVALID)
         return hour * 60 + minute
 
     @staticmethod
@@ -87,7 +85,7 @@ class BotService:
         hour = minutes // 60
         minute = minutes % 60
         if hour > 23:
-            raise ValueError("Для рабочего времени используйте часы от 00 до 23.")
+            raise ValueError(t.ERR_WORK_HOURS_HOUR_RANGE)
         return f"{hour:02d}:{minute:02d}"
 
     @staticmethod
@@ -95,7 +93,7 @@ class BotService:
         text = raw.strip().replace("–", "-").replace("—", "-")
         parts = [part.strip() for part in text.split("-", 1)]
         if len(parts) != 2 or not parts[0] or not parts[1]:
-            raise ValueError("Введите интервал в формате чч:мм-чч:мм, например 9:00-20:00.")
+            raise ValueError(t.ERR_WORK_TIME_RANGE_FORMAT)
         return BotService._parse_clock_time(parts[0]), BotService._parse_clock_time(parts[1])
 
     @staticmethod
@@ -116,7 +114,7 @@ class BotService:
         items = [line.strip() for line in raw.splitlines() if line.strip()]
         for item in items:
             if not BotService.DATE_RE.match(item):
-                raise ValueError("Дополнительные даты вводятся в формате ДД.ММ, по одной дате в строке.")
+                raise ValueError(t.ERR_HOLIDAY_DATE_FORMAT)
         return items
 
     @staticmethod
@@ -160,11 +158,11 @@ class BotService:
         if result.get("use_weekend_rules"):
             result["day_mode_label"] = self.panel.format_day_summary(result)
         else:
-            result["day_mode_label"] = "отключено"
+            result["day_mode_label"] = t.PLACEHOLDER_DISABLED
         if result.get("use_work_hours") and result.get("work_start") and result.get("work_end"):
             result["work_hours_label"] = self.panel._format_work_hours_range(result)
         else:
-            result["work_hours_label"] = "отключено"
+            result["work_hours_label"] = t.PLACEHOLDER_DISABLED
         return result
 
     async def _render_panel(self, chat_id: int, user_id: int) -> None:
@@ -240,7 +238,7 @@ class BotService:
         draft["_mode"] = "new"
         draft["_editing_scenario_id"] = None
         if first_scenario:
-            draft["title"] = self.FIRST_SCENARIO_TITLE
+            draft["title"] = t.FIRST_SCENARIO_TITLE
             draft["_first_scenario"] = True
             start_step = "reply_text"
         else:
@@ -318,7 +316,7 @@ class BotService:
         if scenario_id:
             updated = await self.scenarios.update_scenario(user_id, int(scenario_id), payload)
             if not updated:
-                raise ValueError("Сценарий не найден.")
+                raise ValueError(t.ERR_SCENARIO_NOT_FOUND)
             return int(scenario_id)
         return await self.scenarios.add_scenario(user_id, payload)
 
@@ -358,7 +356,7 @@ class BotService:
 
     async def _acknowledge_wizard_input(self, chat_id: int, user_message_id: int) -> None:
         try:
-            reply = await self.telegram.send_message(chat_id, self.WIZARD_INPUT_ACK_TEXT)
+            reply = await self.telegram.send_message(chat_id, t.WIZARD_INPUT_ACK)
         except Exception:
             self.logger.exception("Failed to send wizard input acknowledgement. chat_id=%s", chat_id)
             return
@@ -498,9 +496,9 @@ class BotService:
                 await self.telegram.send_message(chat_id, str(exc))
             return True
         if user_message_id is not None:
-            self._schedule_wizard_validation_error(chat_id, user_message_id, self.WIZARD_PRESS_BUTTON_TEXT)
+            self._schedule_wizard_validation_error(chat_id, user_message_id, t.WIZARD_PRESS_BUTTON)
         else:
-            await self.telegram.send_message(chat_id, self.WIZARD_PRESS_BUTTON_TEXT)
+            await self.telegram.send_message(chat_id, t.WIZARD_PRESS_BUTTON)
         return True
 
     async def _handle_wizard_text_input(
@@ -939,14 +937,14 @@ class BotService:
         if data.startswith("sc:view:"):
             scenario_id = int(data.rsplit(":", 1)[-1])
             if not await self.storage.get_scenario(user_id, scenario_id):
-                await self.telegram.send_message(chat_id, "Сценарий не найден.")
+                await self.telegram.send_message(chat_id, t.ERR_SCENARIO_NOT_FOUND)
                 return
             await self._show_view(chat_id, user_id, "scenario_card", selected_scenario_id=scenario_id)
             return
         if data.startswith("sc:toggle:"):
             scenario_id = int(data.rsplit(":", 1)[-1])
             if not await self.scenarios.toggle_scenario(user_id, scenario_id):
-                await self.telegram.send_message(chat_id, "Сценарий не найден.")
+                await self.telegram.send_message(chat_id, t.ERR_SCENARIO_NOT_FOUND)
                 return
             await self._show_view(chat_id, user_id, "scenario_card", selected_scenario_id=scenario_id)
             return
@@ -957,7 +955,7 @@ class BotService:
         if data.startswith("sc:delete:"):
             scenario_id = int(data.rsplit(":", 1)[-1])
             if not await self.scenarios.delete_scenario(user_id, scenario_id):
-                await self.telegram.send_message(chat_id, "Сценарий не найден.")
+                await self.telegram.send_message(chat_id, t.ERR_SCENARIO_NOT_FOUND)
                 return
             await self._show_view(chat_id, user_id, "auto_list", selected_scenario_id=None)
             return
@@ -966,7 +964,7 @@ class BotService:
             scenario_id = int(scenario_id_raw)
             scenario = await self.storage.get_scenario(user_id, scenario_id)
             if not scenario:
-                await self.telegram.send_message(chat_id, "Сценарий не найден.")
+                await self.telegram.send_message(chat_id, t.ERR_SCENARIO_NOT_FOUND)
                 return
             if field == "title":
                 await self._start_edit_wizard(chat_id, user_id, scenario, "title", "edit_title", "return:card")
@@ -1157,7 +1155,7 @@ class BotService:
             try:
                 scenario_id = await self._save_draft(user_id, draft)
             except ValueError as exc:
-                await self.telegram.send_message(chat_id, f"Не удалось сохранить сценарий: {exc}")
+                await self.telegram.send_message(chat_id, t.ERR_SCENARIO_SAVE_FAILED.format(error=exc))
                 return
             await self._show_view(
                 chat_id,
