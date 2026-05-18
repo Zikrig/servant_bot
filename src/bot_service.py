@@ -16,9 +16,8 @@ class BotService:
     DATE_RE = re.compile(r"^(0[1-9]|[12]\d|3[01])\.(0[1-9]|1[0-2])$")
     MOSCOW_TZ = timezone(timedelta(hours=3))
     WIZARD_INPUT_ACK_TEXT = "Спасибо за ответ!"
-    WIZARD_INPUT_ACK_DELETE_SECONDS = 3
-    WIZARD_ERROR_USER_DELETE_SECONDS = 1.5
-    WIZARD_ERROR_BOT_DELETE_SECONDS = 3
+    WIZARD_EPHEMERAL_USER_DELETE_SECONDS = 1.5
+    WIZARD_EPHEMERAL_BOT_DELETE_SECONDS = 3
     FIRST_SCENARIO_TITLE = "😊"
     DEFAULT_STEEL_PAUSE_MINUTES = 3
 
@@ -352,8 +351,8 @@ class BotService:
             chat_id,
             user_message_id,
             reply.get("message_id"),
-            user_delay_seconds=self.WIZARD_INPUT_ACK_DELETE_SECONDS,
-            bot_delay_seconds=self.WIZARD_INPUT_ACK_DELETE_SECONDS,
+            user_delay_seconds=self.WIZARD_EPHEMERAL_USER_DELETE_SECONDS,
+            bot_delay_seconds=self.WIZARD_EPHEMERAL_BOT_DELETE_SECONDS,
         )
 
     async def _wizard_validation_error_flow(self, chat_id: int, user_message_id: int, error_text: str) -> None:
@@ -366,8 +365,8 @@ class BotService:
             chat_id,
             user_message_id,
             reply.get("message_id"),
-            user_delay_seconds=self.WIZARD_ERROR_USER_DELETE_SECONDS,
-            bot_delay_seconds=self.WIZARD_ERROR_BOT_DELETE_SECONDS,
+            user_delay_seconds=self.WIZARD_EPHEMERAL_USER_DELETE_SECONDS,
+            bot_delay_seconds=self.WIZARD_EPHEMERAL_BOT_DELETE_SECONDS,
         )
 
     async def _apply_wizard_text_step(
