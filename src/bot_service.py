@@ -16,8 +16,12 @@ class BotService:
     DATE_RE = re.compile(r"^(0[1-9]|[12]\d|3[01])\.(0[1-9]|1[0-2])$")
     MOSCOW_TZ = timezone(timedelta(hours=3))
     WIZARD_INPUT_ACK_TEXT = "Спасибо за ответ!"
+    WIZARD_PRESS_BUTTON_TEXT = "Пожалуйста, нажмите на кнопку"
     WIZARD_EPHEMERAL_USER_DELETE_SECONDS = 1.5
     WIZARD_EPHEMERAL_BOT_DELETE_SECONDS = 3
+    WIZARD_BUTTON_ONLY_STEPS = frozenset(
+        {"template", "repeat", "weekend_rules", "weekend_days", "active_day_mode", "work_hours", "confirm"}
+    )
     FIRST_SCENARIO_TITLE = "😊"
     DEFAULT_STEEL_PAUSE_MINUTES = 3
 
@@ -92,6 +96,19 @@ class BotService:
         if len(parts) != 2 or not parts[0] or not parts[1]:
             raise ValueError("Введите интервал в формате чч:мм-чч:мм, например 9:00-20:00.")
         return BotService._parse_clock_time(parts[0]), BotService._parse_clock_time(parts[1])
+
+    @staticmethod
+    def _looks_like_work_time_range(raw: str) -> bool:
+        text = raw.strip().replace("–", "-").replace("—", "-")
+        parts = [part.strip() for part in text.split("-", 1)]
+        if len(parts) != 2 or not parts[0] or not parts[1]:
+            return False
+        try:
+            BotService._parse_clock_time(parts[0])
+            BotService._parse_clock_time(parts[1])
+        except ValueError:
+            return False
+        return True
 
     @staticmethod
     def _parse_holidays(raw: str) -> list[str]:
@@ -423,6 +440,63 @@ class BotService:
             return True
         return False
 
+    async def _apply_work_hours_text_shortcut(
+        self,
+        chat_id: int,
+        user_id: int,
+        *,
+        step: str,
+        text: str,
+        draft: dict,
+    ) -> bool:
+        if step not in {"weekend_rules", "work_hours"}:
+            return False
+        if not self._looks_like_work_time_range(text):
+            return False
+        draft["work_start"], draft["work_end"] = self._parse_work_time_range(text)
+        draft["use_work_hours"] = True
+        if step == "weekend_rules":
+            draft["use_weekend_rules"] = True
+            await self.storage.update_chat_state(user_id, draft_data=draft)
+            await self._wizard_next(chat_id, user_id, "weekend_days")
+            return True
+        await self.storage.update_chat_state(user_id, draft_data=draft)
+        await self._wizard_next(chat_id, user_id, "confirm")
+        return True
+
+    async def _handle_wizard_button_only_text(
+        self,
+        chat_id: int,
+        user_id: int,
+        *,
+        step: str,
+        text: str,
+        draft: dict,
+        user_message_id: int | None,
+    ) -> bool:
+        try:
+            if await self._apply_work_hours_text_shortcut(
+                chat_id,
+                user_id,
+                step=step,
+                text=text,
+                draft=draft,
+            ):
+                if user_message_id is not None:
+                    self._schedule_wizard_input_ack(chat_id, user_message_id)
+                return True
+        except ValueError as exc:
+            if user_message_id is not None:
+                self._schedule_wizard_validation_error(chat_id, user_message_id, str(exc))
+            else:
+                await self.telegram.send_message(chat_id, str(exc))
+            return True
+        if user_message_id is not None:
+            self._schedule_wizard_validation_error(chat_id, user_message_id, self.WIZARD_PRESS_BUTTON_TEXT)
+        else:
+            await self.telegram.send_message(chat_id, self.WIZARD_PRESS_BUTTON_TEXT)
+        return True
+
     async def _handle_wizard_text_input(self, chat_id: int, user_id: int, text: str, *, user_message_id: int | None = None) -> bool:
         state = await self.storage.get_chat_state(user_id)
         if state.get("current_view") != "wizard":
@@ -432,6 +506,15 @@ class BotService:
         mode = draft.get("_mode") or "new"
         if not step:
             return False
+        if step in self.WIZARD_BUTTON_ONLY_STEPS:
+            return await self._handle_wizard_button_only_text(
+                chat_id,
+                user_id,
+                step=step,
+                text=text,
+                draft=draft,
+                user_message_id=user_message_id,
+            )
         try:
             applied = await self._apply_wizard_text_step(
                 chat_id,
