@@ -214,7 +214,7 @@ class PanelRenderer:
 
     def build_scenario_card_text(self, scenario: dict) -> str:
         title = html.escape(scenario["title"])
-        reply_text = html.escape(scenario["reply_text"])
+        reply_text = scenario["reply_text"]
         repeat = html.escape(self.format_repeat_summary(scenario))
         work = html.escape(self.format_work_summary(scenario))
         return (
@@ -441,9 +441,7 @@ class PanelRenderer:
         if step == "steel_pause":
             return "HTML"
         if step == "reply_text":
-            data = draft or {}
-            if data.get("_first_scenario") and not editing:
-                return "HTML"
+            return "HTML"
         return None
 
     def build_wizard_markup(self, step: str, draft: dict, *, editing: bool = False) -> dict:

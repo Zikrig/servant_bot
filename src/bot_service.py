@@ -9,6 +9,7 @@ from src.panel_renderer import PanelRenderer
 from src.scenario_manager import ScenarioManager
 from src.storage import Storage
 from src.telegram_client import TelegramClient
+from src.telegram_text import message_to_html
 
 
 class BotService:
@@ -388,6 +389,7 @@ class BotService:
         text: str,
         draft: dict,
         mode: str,
+        message: dict | None = None,
     ) -> bool:
         if step == "title":
             draft["title"] = text.strip()
@@ -399,7 +401,7 @@ class BotService:
             await self._wizard_next(chat_id, user_id, "reply_text")
             return True
         if step == "reply_text":
-            draft["reply_text"] = text.strip()
+            draft["reply_text"] = message_to_html(message) if message else text.strip()
             await self.storage.update_chat_state(user_id, draft_data=draft)
             if mode == "edit_text":
                 await self._save_draft(user_id, draft)
@@ -497,7 +499,15 @@ class BotService:
             await self.telegram.send_message(chat_id, self.WIZARD_PRESS_BUTTON_TEXT)
         return True
 
-    async def _handle_wizard_text_input(self, chat_id: int, user_id: int, text: str, *, user_message_id: int | None = None) -> bool:
+    async def _handle_wizard_text_input(
+        self,
+        chat_id: int,
+        user_id: int,
+        text: str,
+        *,
+        user_message_id: int | None = None,
+        message: dict | None = None,
+    ) -> bool:
         state = await self.storage.get_chat_state(user_id)
         if state.get("current_view") != "wizard":
             return False
@@ -523,6 +533,7 @@ class BotService:
                 text=text,
                 draft=draft,
                 mode=mode,
+                message=message,
             )
         except ValueError as exc:
             if user_message_id is not None:
@@ -581,6 +592,7 @@ class BotService:
                 user["id"],
                 text,
                 user_message_id=message.get("message_id"),
+                message=message,
             )
             if consumed:
                 return
@@ -873,6 +885,7 @@ class BotService:
                         item["chat_id"],
                         item["reply_text"],
                         business_connection_id=item.get("business_connection_id"),
+                        parse_mode="HTML",
                     )
                     await self.storage.mark_bot_replied(
                         chat_id=item["chat_id"],
