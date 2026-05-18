@@ -176,8 +176,11 @@ class BotService:
             text = self.panel.build_wizard_text(step, draft, editing=bool(draft.get("_editing_scenario_id")))
             markup = self.panel.build_wizard_markup(step, draft, editing=bool(draft.get("_editing_scenario_id")))
         else:
-            text = self.panel.build_main_menu_text()
-            markup = self.panel.build_main_menu_markup()
+            scenarios = await self.storage.list_scenarios(user_id)
+            count = len(scenarios)
+            single_id = scenarios[0]["id"] if count == 1 else None
+            text = self.panel.build_main_menu_text(count)
+            markup = self.panel.build_main_menu_markup(count, single_scenario_id=single_id)
 
         panel_message_id = state.get("panel_message_id")
         if panel_message_id:

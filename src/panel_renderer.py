@@ -90,15 +90,32 @@ class PanelRenderer:
             return "без ограничения по времени"
         return f"дежурство с {scenario['work_start']} до {scenario['work_end']}"
 
-    def build_main_menu_text(self) -> str:
+    def build_main_menu_text(self, scenario_count: int) -> str:
+        if scenario_count == 0:
+            return (
+                "Привет. Это бот-автоответчик.\n"
+                "Теперь телеграм позволяет ботам писать непосредственно в личных сообщениях.\n\n"
+                "Подключите себе бота-автоответчик и не отвлекайтесь лишний раз.\n"
+                "Вы можете настроить бота довольно гибко.\n"
+                "Начнем?"
+            )
         return (
             "Привет.\n\n"
             "Здесь можно настроить автоответчики для чатов, где вы управляете перепиской и добавили бота администратором.\n"
             "Сначала создайте сценарий, затем включите его. После этого бот будет ждать вашу паузу и отвечать только по заданным условиям."
         )
 
-    @staticmethod
-    def build_main_menu_markup() -> dict:
+    def build_main_menu_markup(self, scenario_count: int, *, single_scenario_id: int | None = None) -> dict:
+        if scenario_count == 0:
+            return {"inline_keyboard": [[{"text": "НАЧАТЬ", "callback_data": "auto:add"}]]}
+        if scenario_count == 1 and single_scenario_id is not None:
+            return {
+                "inline_keyboard": [
+                    [{"text": "Сценарий", "callback_data": f"sc:view:{single_scenario_id}"}],
+                    [{"text": "Новый сценарий", "callback_data": "auto:add"}],
+                    [{"text": "Как это работает", "callback_data": "menu:help"}],
+                ]
+            }
         return {
             "inline_keyboard": [
                 [{"text": "Автоответчики", "callback_data": "menu:auto"}],
