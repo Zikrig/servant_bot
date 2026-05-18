@@ -176,8 +176,11 @@ class BotService:
         parse_mode = None
 
         if current_view == "help":
-            text = self.panel.build_help_text()
-            markup = self.panel.build_help_markup()
+            text = self.panel.build_help_menu_text()
+            markup = self.panel.build_help_menu_markup()
+        elif current_view.startswith("help_"):
+            text = self.panel.build_help_article_text(current_view.removeprefix("help_"))
+            markup = self.panel.build_help_article_markup()
         elif current_view == "auto_list":
             items = await self.storage.list_scenarios(user_id)
             text = self.panel.build_autoresponders_text(items)
@@ -920,6 +923,10 @@ class BotService:
             return
         if data == "menu:help":
             await self._show_view(chat_id, user_id, "help")
+            return
+        if data.startswith("help:"):
+            topic = data.rsplit(":", 1)[-1]
+            await self._show_view(chat_id, user_id, f"help_{topic}")
             return
         if data == "auto:add":
             await self._start_new_wizard(chat_id, user_id)
