@@ -1,9 +1,16 @@
 from __future__ import annotations
 
+import html
+
 
 class PanelRenderer:
+    DEFAULT_STEEL_PAUSE_MINUTES = 3
+
+    _SCHEDULE_DAY_NOTE_SHORT = (
+        "День недели — по календарной дате в момент сообщения и отправки ответа."
+    )
     _SCHEDULE_DAY_NOTE = (
-        "День недели — по календарной дате в момент сообщения и отправки ответа. "
+        f"{_SCHEDULE_DAY_NOTE_SHORT} "
         "Если включено дежурство через полночь (19:00–08:00), до конца утренней части дежурства "
         "сохраняется день, с которого оно началось: вторник 22:00 и среда 07:00 считаются одним вторником."
     )
@@ -68,27 +75,40 @@ class PanelRenderer:
         minutes = hot_pause % 60
         return f"разрешено, повторно не раньше чем через {hours:02d}:{minutes:02d}"
 
+    @staticmethod
+    def _format_clock(value: str) -> str:
+        hour_str, minute_str = value.split(":", 1)
+        return f"{int(hour_str)}:{int(minute_str):02d}"
+
+    def _format_work_hours_range(self, scenario: dict) -> str:
+        start = scenario.get("work_start")
+        end = scenario.get("work_end")
+        if not start or not end:
+            return "не задано"
+        return f"{self._format_clock(start)}-{self._format_clock(end)}"
+
     def format_day_summary(self, scenario: dict) -> str:
         if not scenario["use_weekend_rules"]:
-            return "без ограничения по дням недели"
-        mode_map = {
-            "always": "Всегда отвечать",
-            "weekdays": "Отвечать только в остальные дни",
-            "weekends": "Отвечать только в отмеченные дни",
-        }
+            return "Пока игнорируем и отвечаем в любой день."
+        mode = scenario.get("active_day_mode") or "always"
+        if mode == "always":
+            return "Пока игнорируем и отвечаем в любой день."
+        days_line = f"<b>Отмеченные дни:</b> {self._day_label_list(scenario.get('weekend_days') or [])}"
         holidays = scenario.get("extra_holidays") or []
-        extra = "\nДоп. даты: " + ", ".join(holidays) if holidays else "\nДоп. даты: не указаны"
-        return (
-            f"{mode_map.get(scenario['active_day_mode'], 'Всегда отвечать')}\n"
-            f"Отмеченные дни: {self._day_label_list(scenario.get('weekend_days') or [])}"
-            f"{extra}"
-        )
+        extra = f"\n<b>Доп. даты:</b> {html.escape(', '.join(holidays))}" if holidays else ""
+        if mode == "weekends":
+            return (
+                "Если отвечать в эти дни, то:\n"
+                f"{days_line}"
+                f"{extra}\n"
+                "<i>Отвечаем в эти дни</i>"
+            )
+        return f"{days_line}{extra}\n<i>НЕ отвечаем в эти дни</i>"
 
-    @staticmethod
-    def format_work_summary(scenario: dict) -> str:
+    def format_work_summary(self, scenario: dict) -> str:
         if not scenario["use_work_hours"]:
             return "без ограничения по времени"
-        return f"дежурство с {scenario['work_start']} до {scenario['work_end']}"
+        return self._format_work_hours_range(scenario)
 
     def build_main_menu_text(self, scenario_count: int) -> str:
         if scenario_count == 0:
@@ -140,7 +160,7 @@ class PanelRenderer:
             "- одновременно у вас может быть включен только один сценарий, чтобы не было конфликта правил;\n"
             "- текст ответа сохраняется с переносами строк, но без вложений;\n"
             f"- расписание по дням: {self._SCHEDULE_DAY_NOTE}\n"
-            f"- рабочее время: {self._WORK_HOURS_NOTE}"
+            f"- рабочее время бота: {self._WORK_HOURS_NOTE}"
         )
 
     @staticmethod
@@ -174,15 +194,18 @@ class PanelRenderer:
         rows.append([{"text": "Назад", "callback_data": "menu:main"}])
         return {"inline_keyboard": rows}
 
-    def build_scenario_card_text(self, scenario: dict, owner_telegram_id: int) -> str:
+    def build_scenario_card_text(self, scenario: dict) -> str:
+        title = html.escape(scenario["title"])
+        reply_text = html.escape(scenario["reply_text"])
+        repeat = html.escape(self.format_repeat_summary(scenario))
+        work = html.escape(self.format_work_summary(scenario))
         return (
-            f"{self._indicator(scenario['is_enabled'])} {scenario['title']}\n\n"
-            f"Текст ответа:\n{scenario['reply_text']}\n\n"
-            f"Владелец: {owner_telegram_id}\n"
-            f"Пауза перед ответом: {scenario['steel_pause_minutes']} мин.\n"
-            f"Повторные ответы: {self.format_repeat_summary(scenario)}\n"
-            f"Расписание по дням: {self.format_day_summary(scenario)}\n"
-            f"Рабочее время: {self.format_work_summary(scenario)}"
+            f"{self._indicator(scenario['is_enabled'])} {title}\n\n"
+            f"<b>Текст ответа:</b>\n{reply_text}\n\n"
+            f"<b>Пауза перед ответом:</b> {scenario['steel_pause_minutes']} мин.\n"
+            f"<b>Повторные ответы:</b> {repeat}\n"
+            f"<b>Расписание по дням:</b>\n{self.format_day_summary(scenario)}\n"
+            f"<b>Рабочее время бота:</b> {work}"
         )
 
     def build_scenario_card_markup(self, scenario: dict) -> dict:
@@ -304,10 +327,12 @@ class PanelRenderer:
                 "Полная настройка всех параметров вручную."
             )
         if step == "steel_pause":
+            default = self.DEFAULT_STEEL_PAUSE_MINUTES
             return (
                 f"{title}\n\n"
                 "Через сколько минут бот должен ответить, если владелец молчит?\n"
-                "Если клиент пишет повторно до ответа, таймер начнется заново."
+                "Если клиент пишет повторно до ответа, таймер начнется заново.\n\n"
+                f"<i>По умолчанию: {default} минуты</i>"
             )
         if step == "repeat":
             return f"{title}\n\nМожно ли боту отвечать повторно в одной переписке?"
@@ -327,9 +352,9 @@ class PanelRenderer:
         if step == "weekend_days":
             return (
                 f"{title}\n\n"
-                "Отметьте дни, когда бот может работать по этому сценарию.\n"
+                "Отметьте дни, когда бот должен работать по этому сценарию.\n"
                 "Кнопки можно переключать сколько угодно. Когда закончите, нажмите «Дальше».\n\n"
-                f"{self._SCHEDULE_DAY_NOTE}"
+                f"{self._SCHEDULE_DAY_NOTE_SHORT}"
             )
         if step == "holiday_dates":
             holidays = draft.get("extra_holidays") or []
@@ -344,7 +369,7 @@ class PanelRenderer:
             return (
                 f"{title}\n\n"
                 "Когда этот сценарий должен отвечать?\n\n"
-                f"{self._SCHEDULE_DAY_NOTE}"
+                "В отмеченные дни или наоборот, во все остальные дни кроме отмеченных?"
             )
         if step == "work_hours":
             return (
@@ -374,14 +399,20 @@ class PanelRenderer:
                 f"Повторные ответы: {'нет' if draft.get('not_answer_twice', True) else 'да'}\n"
                 f"Горячая пауза: {draft.get('hot_pause_label') or 'выключена'}\n"
                 f"Расписание по дням: {draft.get('day_mode_label') or 'не настроены'}\n"
-                f"Рабочее время: {draft.get('work_hours_label') or 'без ограничения'}\n\n"
+                f"Рабочее время бота: {draft.get('work_hours_label') or 'без ограничения'}\n\n"
                 "Все готово?"
             )
         return title
 
     @staticmethod
     def panel_parse_mode(current_view: str, *, step: str | None = None, draft: dict | None = None, editing: bool = False) -> str | None:
-        if current_view == "wizard" and step == "reply_text":
+        if current_view == "scenario_card":
+            return "HTML"
+        if current_view != "wizard":
+            return None
+        if step == "steel_pause":
+            return "HTML"
+        if step == "reply_text":
             data = draft or {}
             if data.get("_first_scenario") and not editing:
                 return "HTML"
@@ -395,6 +426,15 @@ class PanelRenderer:
                     [{"text": "Сценарий «Меня нет»", "callback_data": "wiz:template:away"}],
                     [{"text": "Сценарий «Буду через минуту»", "callback_data": "wiz:template:soon"}],
                     [{"text": "Свой сценарий", "callback_data": "wiz:template:custom"}],
+                ]
+            )
+        elif step == "steel_pause":
+            rows.append(
+                [
+                    {
+                        "text": "По умолчанию",
+                        "callback_data": "wiz:steel:default",
+                    }
                 ]
             )
         elif step == "repeat":

@@ -17,7 +17,10 @@ class BotService:
     MOSCOW_TZ = timezone(timedelta(hours=3))
     WIZARD_INPUT_ACK_TEXT = "Спасибо за ответ!"
     WIZARD_INPUT_ACK_DELETE_SECONDS = 3
+    WIZARD_ERROR_USER_DELETE_SECONDS = 1.5
+    WIZARD_ERROR_BOT_DELETE_SECONDS = 3
     FIRST_SCENARIO_TITLE = "😊"
+    DEFAULT_STEEL_PAUSE_MINUTES = 3
 
     def __init__(
         self,
@@ -96,7 +99,7 @@ class BotService:
         return {
             "title": "",
             "reply_text": "",
-            "steel_pause_minutes": 5,
+            "steel_pause_minutes": BotService.DEFAULT_STEEL_PAUSE_MINUTES,
             "not_answer_twice": True,
             "hot_pause_minutes": None,
             "use_weekend_rules": False,
@@ -161,9 +164,10 @@ class BotService:
             items = await self.storage.list_scenarios(user_id)
             text = self.panel.build_autoresponders_text(items)
             markup = self.panel.build_autoresponders_markup(items)
-        elif current_view == "scenario_card" and selected_scenario and user:
-            text = self.panel.build_scenario_card_text(selected_scenario, int(user["telegram_user_id"]))
+        elif current_view == "scenario_card" and selected_scenario:
+            text = self.panel.build_scenario_card_text(selected_scenario)
             markup = self.panel.build_scenario_card_markup(selected_scenario)
+            parse_mode = self.panel.panel_parse_mode(current_view)
         elif current_view == "scenario_delete" and selected_scenario:
             text, markup = self.panel.build_delete_confirmation(selected_scenario["id"], selected_scenario["title"])
         elif current_view == "weekend_menu" and selected_scenario:
@@ -243,6 +247,17 @@ class BotService:
             selected_scenario_id=scenario["id"],
         )
 
+    async def _complete_steel_pause_step(self, chat_id: int, user_id: int, draft: dict, mode: str) -> None:
+        await self.storage.update_chat_state(user_id, draft_data=draft)
+        if mode == "edit_steel":
+            await self._save_draft(user_id, draft)
+            await self._show_view(chat_id, user_id, "scenario_card", pending_field=None, draft_data={}, step_stack=[])
+            return
+        if draft.get("template_code") in {"away", "soon"}:
+            await self._wizard_next(chat_id, user_id, "weekend_rules")
+        else:
+            await self._wizard_next(chat_id, user_id, "repeat")
+
     async def _wizard_next(self, chat_id: int, user_id: int, next_step: str) -> None:
         state = await self.storage.get_chat_state(user_id)
         stack = list(state.get("step_stack") or [])
@@ -288,26 +303,64 @@ class BotService:
     def _schedule_wizard_input_ack(self, chat_id: int, user_message_id: int) -> None:
         asyncio.create_task(self._acknowledge_wizard_input(chat_id, user_message_id))
 
+    def _schedule_wizard_validation_error(self, chat_id: int, user_message_id: int, error_text: str) -> None:
+        asyncio.create_task(self._wizard_validation_error_flow(chat_id, user_message_id, error_text))
+
+    async def _delete_message_later(self, chat_id: int, message_id: int | None, delay_seconds: float) -> None:
+        if message_id is None:
+            return
+        await asyncio.sleep(delay_seconds)
+        try:
+            await self.telegram.delete_message(chat_id, int(message_id))
+        except Exception:
+            self.logger.debug(
+                "Could not delete ephemeral wizard message. chat_id=%s message_id=%s",
+                chat_id,
+                message_id,
+                exc_info=True,
+            )
+
+    async def _delete_wizard_ephemeral_pair(
+        self,
+        chat_id: int,
+        user_message_id: int | None,
+        bot_message_id: int | None,
+        *,
+        user_delay_seconds: float,
+        bot_delay_seconds: float,
+    ) -> None:
+        await asyncio.gather(
+            self._delete_message_later(chat_id, user_message_id, user_delay_seconds),
+            self._delete_message_later(chat_id, bot_message_id, bot_delay_seconds),
+        )
+
     async def _acknowledge_wizard_input(self, chat_id: int, user_message_id: int) -> None:
         try:
             reply = await self.telegram.send_message(chat_id, self.WIZARD_INPUT_ACK_TEXT)
         except Exception:
             self.logger.exception("Failed to send wizard input acknowledgement. chat_id=%s", chat_id)
             return
-        reply_id = reply.get("message_id")
-        await asyncio.sleep(self.WIZARD_INPUT_ACK_DELETE_SECONDS)
-        for message_id in (user_message_id, reply_id):
-            if message_id is None:
-                continue
-            try:
-                await self.telegram.delete_message(chat_id, int(message_id))
-            except Exception:
-                self.logger.debug(
-                    "Could not delete wizard ack message. chat_id=%s message_id=%s",
-                    chat_id,
-                    message_id,
-                    exc_info=True,
-                )
+        await self._delete_wizard_ephemeral_pair(
+            chat_id,
+            user_message_id,
+            reply.get("message_id"),
+            user_delay_seconds=self.WIZARD_INPUT_ACK_DELETE_SECONDS,
+            bot_delay_seconds=self.WIZARD_INPUT_ACK_DELETE_SECONDS,
+        )
+
+    async def _wizard_validation_error_flow(self, chat_id: int, user_message_id: int, error_text: str) -> None:
+        try:
+            reply = await self.telegram.send_message(chat_id, error_text)
+        except Exception:
+            self.logger.exception("Failed to send wizard validation error. chat_id=%s", chat_id)
+            return
+        await self._delete_wizard_ephemeral_pair(
+            chat_id,
+            user_message_id,
+            reply.get("message_id"),
+            user_delay_seconds=self.WIZARD_ERROR_USER_DELETE_SECONDS,
+            bot_delay_seconds=self.WIZARD_ERROR_BOT_DELETE_SECONDS,
+        )
 
     async def _apply_wizard_text_step(
         self,
@@ -339,15 +392,7 @@ class BotService:
             return True
         if step == "steel_pause":
             draft["steel_pause_minutes"] = int(text.strip())
-            await self.storage.update_chat_state(user_id, draft_data=draft)
-            if mode == "edit_steel":
-                await self._save_draft(user_id, draft)
-                await self._show_view(chat_id, user_id, "scenario_card", pending_field=None, draft_data={}, step_stack=[])
-                return True
-            if draft.get("template_code") in {"away", "soon"}:
-                await self._wizard_next(chat_id, user_id, "weekend_rules")
-            else:
-                await self._wizard_next(chat_id, user_id, "repeat")
+            await self._complete_steel_pause_step(chat_id, user_id, draft, mode)
             return True
         if step == "hot_pause":
             draft["hot_pause_minutes"] = self._parse_wait_time(text)
@@ -406,7 +451,10 @@ class BotService:
                 mode=mode,
             )
         except ValueError as exc:
-            await self.telegram.send_message(chat_id, str(exc))
+            if user_message_id is not None:
+                self._schedule_wizard_validation_error(chat_id, user_message_id, str(exc))
+            else:
+                await self.telegram.send_message(chat_id, str(exc))
             return True
         if not applied:
             return False
@@ -927,6 +975,12 @@ class BotService:
         draft = dict(state.get("draft_data") or {})
         mode = draft.get("_mode") or "new"
 
+        if data == "wiz:steel:default":
+            if (state.get("pending_field") or "") != "steel_pause":
+                return
+            draft["steel_pause_minutes"] = self.DEFAULT_STEEL_PAUSE_MINUTES
+            await self._complete_steel_pause_step(chat_id, user_id, draft, mode)
+            return
         if data.startswith("wiz:template:"):
             template = data.rsplit(":", 1)[-1]
             draft["template_code"] = template
