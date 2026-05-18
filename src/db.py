@@ -153,5 +153,11 @@ async def init_db(db_path: str) -> None:
         await ensure_column("conversation_state", "business_connection_id", "business_connection_id TEXT")
 
         await ensure_column("users", "language", "language TEXT NOT NULL DEFAULT 'ru'")
+        user_columns = {
+            row[1] for row in await (await conn.execute("PRAGMA table_info(users)")).fetchall()
+        }
+        if "language_chosen" not in user_columns:
+            await conn.execute("ALTER TABLE users ADD COLUMN language_chosen INTEGER NOT NULL DEFAULT 0")
+            await conn.execute("UPDATE users SET language_chosen = 1")
 
         await conn.commit()

@@ -78,10 +78,11 @@ class Storage:
             )
             if row:
                 return dict(row)
-            locale = normalize_locale(language)
+            locale = normalize_locale(language) if language else DEFAULT_LOCALE
+            language_chosen = 1 if language else 0
             cur = await conn.execute(
-                "INSERT INTO users (telegram_user_id, is_active, language) VALUES (?, 1, ?)",
-                (telegram_user_id, locale),
+                "INSERT INTO users (telegram_user_id, is_active, language, language_chosen) VALUES (?, 1, ?, ?)",
+                (telegram_user_id, locale, language_chosen),
             )
             await conn.commit()
             return {
@@ -89,12 +90,16 @@ class Storage:
                 "telegram_user_id": telegram_user_id,
                 "is_active": 1,
                 "language": locale,
+                "language_chosen": language_chosen,
             }
 
     async def update_user_language(self, user_id: int, language: str) -> None:
         locale = normalize_locale(language)
         async with aiosqlite.connect(self.db_path) as conn:
-            await conn.execute("UPDATE users SET language = ? WHERE id = ?", (locale, user_id))
+            await conn.execute(
+                "UPDATE users SET language = ?, language_chosen = 1 WHERE id = ?",
+                (locale, user_id),
+            )
             await conn.commit()
 
     async def get_user_by_telegram_id(self, telegram_user_id: int) -> dict | None:

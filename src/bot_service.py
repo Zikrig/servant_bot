@@ -189,7 +189,10 @@ class BotService:
         parse_mode = None
         current_locale = normalize_locale(user.get("language") if user else None)
 
-        if current_view == "settings":
+        if current_view == "welcome_language":
+            text = self.panel.build_welcome_language_text()
+            markup = self.panel.build_welcome_language_markup()
+        elif current_view == "settings":
             text = self.panel.build_settings_menu_text()
             markup = self.panel.build_settings_menu_markup()
         elif current_view == "language":
@@ -605,15 +608,42 @@ class BotService:
             lines.append(f"{LOCALE_EMOJI[code]} {names[code]}: {url}")
         await self.telegram.send_message(chat_id, "\n".join(lines))
 
+    def _user_needs_language_pick(self, user: dict) -> bool:
+        return not bool(user.get("language_chosen"))
+
+    async def _show_language_welcome(self, chat_id: int, user_id: int) -> None:
+        await self._show_view(
+            chat_id,
+            user_id,
+            "welcome_language",
+            pending_field=None,
+            draft_data={},
+            step_stack=[],
+            selected_scenario_id=None,
+        )
+
     async def handle_start(self, chat_id: int, telegram_user_id: int, *, start_text: str | None = None) -> None:
         locale_from_link = parse_start_language(start_text or "")
         if locale_from_link:
             user = await self.storage.get_or_create_user(telegram_user_id, language=locale_from_link)
-            if normalize_locale(user.get("language")) != locale_from_link:
-                await self.storage.update_user_language(user["id"], locale_from_link)
-                user["language"] = locale_from_link
-        else:
-            user = await self.storage.get_or_create_user(telegram_user_id)
+            await self.storage.update_user_language(user["id"], locale_from_link)
+            user["language"] = locale_from_link
+            user["language_chosen"] = 1
+            self._sync_locale(user)
+            await self._show_view(
+                chat_id,
+                user["id"],
+                "main",
+                pending_field=None,
+                draft_data={},
+                step_stack=[],
+                selected_scenario_id=None,
+            )
+            return
+        user = await self.storage.get_or_create_user(telegram_user_id)
+        if self._user_needs_language_pick(user):
+            await self._show_language_welcome(chat_id, user["id"])
+            return
         self._sync_locale(user)
         await self._show_view(
             chat_id,
@@ -638,6 +668,9 @@ class BotService:
         if chat_type == "private":
             text = self._reply_text(message)
             user = await self.storage.get_or_create_user(telegram_user_id)
+            if self._user_needs_language_pick(user):
+                await self._show_language_welcome(chat_id, user["id"])
+                return
             self._sync_locale(user)
             normalized = text.lower()
             if normalized.startswith("/start"):
@@ -983,6 +1016,10 @@ class BotService:
             return
         user = await self.storage.get_or_create_user(telegram_user_id)
         user_id = user["id"]
+        if self._user_needs_language_pick(user) and not data.startswith("set:lang:"):
+            await self.telegram.answer_callback_query(callback_id)
+            await self._show_language_welcome(chat_id, user_id)
+            return
         self._sync_locale(user)
         t = self.panel.t
         await self.telegram.answer_callback_query(callback_id)
@@ -1004,10 +1041,23 @@ class BotService:
             return
         if data.startswith("set:lang:"):
             locale = normalize_locale(data.rsplit(":", 1)[-1])
+            onboarding = self._user_needs_language_pick(user)
             await self.storage.update_user_language(user_id, locale)
             user["language"] = locale
+            user["language_chosen"] = 1
             self._sync_locale(user)
-            await self._show_view(chat_id, user_id, "language")
+            if onboarding:
+                await self._show_view(
+                    chat_id,
+                    user_id,
+                    "main",
+                    pending_field=None,
+                    draft_data={},
+                    step_stack=[],
+                    selected_scenario_id=None,
+                )
+            else:
+                await self._show_view(chat_id, user_id, "language")
             return
         if data.startswith("help:"):
             topic = data.rsplit(":", 1)[-1]

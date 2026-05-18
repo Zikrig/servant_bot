@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import html
 
-from config.i18n import DEFAULT_LOCALE, LOCALE_EMOJI, load_locale
+from config.i18n import DEFAULT_LOCALE, LOCALE_EMOJI, WELCOME_LANGUAGE_PROMPT, load_locale
 
 
 class PanelRenderer:
@@ -125,6 +125,20 @@ class PanelRenderer:
                 [{"text": self.t.BTN_AUTORESPONDERS, "callback_data": "menu:auto"}],
                 [{"text": self.t.BTN_HOW_IT_WORKS, "callback_data": "menu:help"}],
                 [{"text": self.t.BTN_SETTINGS, "callback_data": "menu:settings"}],
+            ]
+        }
+
+    def build_welcome_language_text(self) -> str:
+        return WELCOME_LANGUAGE_PROMPT
+
+    def build_welcome_language_markup(self) -> dict:
+        return {
+            "inline_keyboard": [
+                [
+                    {"text": LOCALE_EMOJI["ru"], "callback_data": "set:lang:ru"},
+                    {"text": LOCALE_EMOJI["en"], "callback_data": "set:lang:en"},
+                    {"text": LOCALE_EMOJI["sp"], "callback_data": "set:lang:sp"},
+                ]
             ]
         }
 

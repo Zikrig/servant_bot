@@ -12,6 +12,8 @@ LOCALE_EMOJI = {
     "sp": "🇪🇸",
 }
 
+WELCOME_LANGUAGE_PROMPT = "👋\n\nВыберите язык · Choose language · Elige idioma"
+
 
 def normalize_locale(code: str | None) -> str:
     if not code:
