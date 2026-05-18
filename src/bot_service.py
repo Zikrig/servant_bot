@@ -87,6 +87,14 @@ class BotService:
         return f"{hour:02d}:{minute:02d}"
 
     @staticmethod
+    def _parse_work_time_range(raw: str) -> tuple[str, str]:
+        text = raw.strip().replace("–", "-").replace("—", "-")
+        parts = [part.strip() for part in text.split("-", 1)]
+        if len(parts) != 2 or not parts[0] or not parts[1]:
+            raise ValueError("Введите интервал в формате чч:мм-чч:мм, например 9:00-20:00.")
+        return BotService._parse_clock_time(parts[0]), BotService._parse_clock_time(parts[1])
+
+    @staticmethod
     def _parse_holidays(raw: str) -> list[str]:
         items = [line.strip() for line in raw.splitlines() if line.strip()]
         for item in items:
@@ -144,7 +152,7 @@ class BotService:
         else:
             result["day_mode_label"] = "без разделения на дни"
         if result.get("use_work_hours") and result.get("work_start") and result.get("work_end"):
-            result["work_hours_label"] = f"{result['work_start']} - {result['work_end']}"
+            result["work_hours_label"] = self.panel._format_work_hours_range(result)
         else:
             result["work_hours_label"] = "без ограничения"
         return result
@@ -412,19 +420,10 @@ class BotService:
                 return True
             await self._wizard_next(chat_id, user_id, "active_day_mode")
             return True
-        if step == "work_start":
-            draft["work_start"] = self._parse_clock_time(text)
+        if step == "work_time_range":
+            draft["work_start"], draft["work_end"] = self._parse_work_time_range(text)
             await self.storage.update_chat_state(user_id, draft_data=draft)
-            if mode == "edit_work_start":
-                await self._save_draft(user_id, draft)
-                await self._show_view(chat_id, user_id, "work_menu", pending_field=None, draft_data={}, step_stack=[])
-                return True
-            await self._wizard_next(chat_id, user_id, "work_end")
-            return True
-        if step == "work_end":
-            draft["work_end"] = self._parse_clock_time(text)
-            await self.storage.update_chat_state(user_id, draft_data=draft)
-            if mode == "edit_work_end":
+            if mode == "edit_work_hours":
                 await self._save_draft(user_id, draft)
                 await self._show_view(chat_id, user_id, "work_menu", pending_field=None, draft_data={}, step_stack=[])
                 return True
@@ -956,19 +955,12 @@ class BotService:
             await self.scenarios.update_scenario(user_id, scenario_id, payload)
             await self._show_view(chat_id, user_id, "work_menu", selected_scenario_id=scenario_id)
             return
-        if data.startswith("wh:start:"):
+        if data.startswith("wh:edit:"):
             scenario_id = int(data.rsplit(":", 1)[-1])
             scenario = await self.storage.get_scenario(user_id, scenario_id)
             if not scenario:
                 return
-            await self._start_edit_wizard(chat_id, user_id, scenario, "work_start", "edit_work_start", "return:work_menu")
-            return
-        if data.startswith("wh:end:"):
-            scenario_id = int(data.rsplit(":", 1)[-1])
-            scenario = await self.storage.get_scenario(user_id, scenario_id)
-            if not scenario:
-                return
-            await self._start_edit_wizard(chat_id, user_id, scenario, "work_end", "edit_work_end", "return:work_menu")
+            await self._start_edit_wizard(chat_id, user_id, scenario, "work_time_range", "edit_work_hours", "return:work_menu")
             return
 
         state = await self.storage.get_chat_state(user_id)
@@ -1056,7 +1048,7 @@ class BotService:
         if data == "wiz:work:yes":
             draft["use_work_hours"] = True
             await self.storage.update_chat_state(user_id, draft_data=draft)
-            await self._wizard_next(chat_id, user_id, "work_start")
+            await self._wizard_next(chat_id, user_id, "work_time_range")
             return
         if data == "wiz:work:no":
             draft["use_work_hours"] = False

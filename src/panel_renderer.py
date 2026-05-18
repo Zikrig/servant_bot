@@ -276,24 +276,26 @@ class PanelRenderer:
         return {"inline_keyboard": rows}
 
     def build_work_menu_text(self, scenario: dict) -> str:
+        if scenario["use_work_hours"]:
+            hours = self._format_work_hours_range(scenario)
+        else:
+            hours = "не задано"
         return (
             "Рабочее время\n\n"
             "Этот параметр ограничивает часы, в которые бот вообще может сработать.\n\n"
             f"{self._WORK_HOURS_NOTE}\n\n"
             f"Индикатор ограничения: {self._indicator(scenario['use_work_hours'])}\n"
-            f"Начало дежурства: {scenario.get('work_start') or 'не задано'}\n"
-            f"Конец дежурства: {scenario.get('work_end') or 'не задано'}"
+            f"Дежурство: {hours}"
         )
 
     def build_work_menu_markup(self, scenario: dict) -> dict:
-        return {
-            "inline_keyboard": [
-                [{"text": f"{self._indicator(scenario['use_work_hours'])} Ограничить по времени", "callback_data": f"wh:toggle:{scenario['id']}"}],
-                [{"text": "Начальное время", "callback_data": f"wh:start:{scenario['id']}"}],
-                [{"text": "Конечное время", "callback_data": f"wh:end:{scenario['id']}"}],
-                [{"text": "Назад", "callback_data": f"sc:view:{scenario['id']}"}],
-            ]
-        }
+        rows: list[list[dict]] = [
+            [{"text": f"{self._indicator(scenario['use_work_hours'])} Ограничить по времени", "callback_data": f"wh:toggle:{scenario['id']}"}],
+        ]
+        if scenario["use_work_hours"]:
+            rows.append([{"text": "Изменить время", "callback_data": f"wh:edit:{scenario['id']}"}])
+        rows.append([{"text": "Назад", "callback_data": f"sc:view:{scenario['id']}"}])
+        return {"inline_keyboard": rows}
 
     def build_wizard_text(self, step: str, draft: dict, *, editing: bool = False) -> str:
         title = "Редактирование автоответчика" if editing else "Новый автоответчик"
@@ -377,17 +379,11 @@ class PanelRenderer:
                 "Нужно ли ограничить сценарий по времени дежурства?\n\n"
                 f"{self._WORK_HOURS_NOTE}"
             )
-        if step == "work_start":
+        if step == "work_time_range":
             return (
                 f"{title}\n\n"
-                "Введите начальное время дежурства в формате чч:мм.\n\n"
-                f"{self._WORK_HOURS_NOTE}"
-            )
-        if step == "work_end":
-            return (
-                f"{title}\n\n"
-                "Введите конечное время дежурства в формате чч:мм. "
-                "Если конец раньше начала, интервал идёт через полночь.\n\n"
+                "Введите интервал дежурства в формате чч:мм-чч:мм, например 9:00-20:00 или 21:00-8:00.\n"
+                "Если конец раньше начала, дежурство идёт через полночь.\n\n"
                 f"{self._WORK_HOURS_NOTE}"
             )
         if step == "confirm":
