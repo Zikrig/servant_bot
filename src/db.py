@@ -152,4 +152,6 @@ async def init_db(db_path: str) -> None:
 
         await ensure_column("conversation_state", "business_connection_id", "business_connection_id TEXT")
 
+        await ensure_column("users", "language", "language TEXT NOT NULL DEFAULT 'ru'")
+
         await conn.commit()

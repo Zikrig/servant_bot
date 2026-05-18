@@ -1,0 +1,405 @@
+"""All user-facing bot texts (buttons, menus, hints, errors)."""
+
+from __future__ import annotations
+
+# --- Common buttons and labels ---
+
+BTN_BACK = "Back"
+BTN_YES = "Yes"
+BTN_NO = "No"
+BTN_NEXT = "Next"
+BTN_SAVE = "Save"
+BTN_START = "START"
+BTN_ADD = "➕ Add"
+BTN_DEFAULT = "Default"
+BTN_NOT_NOW = "Not now"
+BTN_CHANGE_TIME = "Change time"
+
+LABEL_YES = "Yes"
+LABEL_NO = "No"
+
+PLACEHOLDER_NOT_SET = "not set"
+PLACEHOLDER_DISABLED = "disabled"
+PLACEHOLDER_NOT_CONFIGURED = "not configured"
+PLACEHOLDER_NOT_SELECTED = "not selected"
+PLACEHOLDER_NOT_LISTED = "not listed"
+PLACEHOLDER_NOTHING_YET = "Nothing specified yet."
+
+UNIT_MINUTES = "min."
+
+# --- Main menu ---
+
+MAIN_GREETING_EMPTY = (
+    "Hi. This is an auto-reply bot.\n"
+    "Telegram now lets bots message you directly in private chats.\n\n"
+    "Connect this auto-reply bot and avoid unnecessary distractions.\n"
+    "You can configure it quite flexibly.\n"
+    "Shall we begin?"
+)
+
+MAIN_GREETING = (
+    "Hi.\n\n"
+    "Here you can set up auto-replies for chats where you manage conversations and added the bot as an administrator.\n"
+    "First create a scenario, then turn it on. After that the bot will wait for your pause and reply only when the conditions you set are met."
+)
+
+BTN_SCENARIO = "Scenario"
+BTN_NEW_SCENARIO = "New scenario"
+BTN_AUTORESPONDERS = "Auto-replies"
+BTN_HOW_IT_WORKS = "How it works"
+BTN_SETTINGS = "Settings"
+
+# --- Settings and language ---
+
+SETTINGS_MENU_TITLE = "Settings"
+SETTINGS_MENU_BODY = "Choose a section:"
+BTN_SETTINGS_LANGUAGE = "🌐 Language"
+
+LANGUAGE_MENU_TITLE = "Language"
+LANGUAGE_MENU_BODY = "Current language: {current}\n\nChoose interface language:"
+LANG_NAME_RU = "Русский"
+LANG_NAME_EN = "English"
+LANG_NAME_SP = "Español"
+
+ADM_LINKS_TITLE = "Sign-in links by language"
+ADM_ACCESS_DENIED = "This command is available to administrators only."
+
+# --- Help ---
+
+HELP_MENU_TITLE = "How it works"
+HELP_MENU_BODY = (
+    "Short guides on setting up auto-replies are collected here. "
+    "Pick a topic below."
+)
+
+BTN_HELP_BASICS = "Basics"
+BTN_HELP_SETUP = "How to set up the bot"
+BTN_HELP_PAUSE = "Pause"
+BTN_HELP_REPEAT = "Repeat replies"
+BTN_HELP_DAYS = "Day schedule"
+BTN_HELP_SHIFTS = "Time shifts"
+BTN_HELP_MULTIPLE = "Multiple scenarios"
+
+HELP_BASICS = (
+    "<b>What this bot is</b>\n\n"
+    "This is an auto-reply bot for your Telegram account.\n\n"
+    "It backs you up in client conversations when you're busy, "
+    "asleep, or simply can't reply right away. The bot sends a prepared reply on its own "
+    "if a client wrote and you've been silent longer than the time you set.\n\n"
+    "<b>You decide:</b>\n\n"
+    "- how many minutes before the bot may reply;\n"
+    "- whether it can reply again;\n"
+    "- which days it runs;\n"
+    "- which hours the bot may activate.\n\n"
+    "<b>Why you need it</b>\n\n"
+    "The bot helps you:\n\n"
+    "- not lose clients while you're busy;\n"
+    "- give a clear answer right away;\n"
+    "- explain when you'll be back;\n"
+    "- work on a schedule instead of watching every chat manually.\n\n"
+    "<b>Example reply texts</b>\n\n"
+    "<i>Good afternoon! One moment...</i>\n\n"
+    "<i>Thanks for your message. I'm available on weekdays from 9:00 to 18:00 — please write during business hours.</i>"
+)
+
+HELP_SETUP = (
+    "How to set up the bot\n\n"
+    "1. Open Settings -> My Account -> Chat automation.\n"
+    "2. Select this bot.\n"
+    "3. Choose which chats it should act in: all, specific ones, or all except some.\n"
+    "4. Go to the permissions section at the bottom.\n"
+    "5. Tap message management and make sure all checkboxes are enabled.\n"
+    "6. Close the automation window."
+)
+
+HELP_PAUSE = (
+    "Pause\n\n"
+    "The pause before replying is how long the bot waits after the client's last message.\n\n"
+    "Example:\n"
+    "- 5-minute pause;\n"
+    "- client wrote at 10:00;\n"
+    "- if there were no new messages and you didn't reply yourself, the bot replies after 10:05.\n\n"
+    "If the client writes again before the reply, the timer starts over."
+)
+
+HELP_REPEAT = (
+    "Repeat replies\n\n"
+    "Here you decide whether the bot can reply more than once in the same conversation.\n\n"
+    "Options:\n"
+    "- no — only one reply per conversation;\n"
+    "- yes, immediately — the bot may reply again on the next suitable occasion;\n"
+    "- yes, after a delay — e.g. after 6 hours.\n\n"
+    "Useful if you don't want too many auto-replies in one chat."
+)
+
+HELP_DAYS = (
+    "Day schedule\n\n"
+    "You can enable a day-based schedule and choose when the scenario runs.\n\n"
+    "Options:\n"
+    "- reply only on marked days;\n"
+    "- do not reply on marked days;\n"
+    "- no day restrictions.\n\n"
+    "You can mark weekdays and add specific dates in DD.MM format.\n\n"
+    "{schedule_day_note}"
+)
+
+HELP_SHIFTS = (
+    "Time shifts\n\n"
+    "Bot working hours limit the times when the scenario can trigger at all.\n\n"
+    "Examples:\n"
+    "- 9:00-18:00 — typical day shift;\n"
+    "- 21:00-8:00 — night shift across midnight.\n\n"
+    "{work_hours_note}"
+)
+
+HELP_MULTIPLE = (
+    "Multiple scenarios\n\n"
+    "You can create many scenarios with different texts and settings.\n\n"
+    "For example:\n"
+    "- one for weekends;\n"
+    "- another for the night shift;\n"
+    "- a third with different text and a different pause.\n\n"
+    "Only one scenario can be enabled at a time so rules don't conflict."
+)
+
+# --- Auto-reply list ---
+
+AUTO_LIST_TITLE = "Auto-replies"
+AUTO_LIST_EMPTY = (
+    "You don't have any scenarios yet. Create the first one and turn it on so the bot starts replying in managed chats."
+)
+AUTO_LIST_BODY = (
+    "Tap a scenario to open its card and change settings.\n"
+    "The green indicator shows an enabled scenario."
+)
+
+# --- Scenario card ---
+
+SCENARIO_ENABLED = "🟢 Enabled"
+SCENARIO_DISABLED = "🔴 Disabled"
+
+FIELD_REPLY_TEXT = "Reply text:"
+FIELD_STEEL_PAUSE = "Pause before reply:"
+FIELD_REPEAT = "Repeat replies:"
+FIELD_DAY_SCHEDULE = "Day schedule:"
+FIELD_WORK_HOURS = "Bot working hours:"
+
+BTN_EDIT_TITLE = "Title"
+BTN_EDIT_REPLY_TEXT = "Reply text"
+BTN_EDIT_STEEL_PAUSE = "Pause before reply"
+BTN_EDIT_REPEAT = "Repeat replies"
+BTN_EDIT_DAY_SCHEDULE = "Day schedule"
+BTN_EDIT_WORK_HOURS = "Working hours"
+BTN_DELETE = "Delete"
+
+REPEAT_ONCE_PER_CHAT = "only once per conversation"
+REPEAT_ALLOWED_NO_HOT = "allowed, immediately"
+REPEAT_ALLOWED_AFTER = "allowed, not again before {time}"
+
+CONFIRM_REPEAT_NO = "no"
+CONFIRM_REPEAT_YES_NOW = "yes, immediately"
+CONFIRM_REPEAT_YES_AFTER = "yes, {delay}"
+
+WORK_HOURS_UNLIMITED = "no time limit"
+DAY_SCHEDULE_ANY_DAY = "Ignoring schedule for now — replying on any day."
+DAY_SCHEDULE_IF_THESE_DAYS = "If replying on these days:"
+DAY_SCHEDULE_MARKED_DAYS = "<b>Marked days:</b> {days}"
+DAY_SCHEDULE_EXTRA_DATES = "<b>Extra dates:</b> {dates}"
+DAY_SCHEDULE_REPLY_IN_DAYS = "<i>Reply on these days</i>"
+DAY_SCHEDULE_SKIP_IN_DAYS = "<i>Do NOT reply on these days</i>"
+
+# --- Deletion ---
+
+DELETE_CONFIRM = "Delete auto-reply «{title}»?"
+BTN_DELETE_YES = "Yes, delete"
+BTN_DELETE_NO = "No, back"
+
+# --- Day schedule (menu) ---
+
+WEEKEND_MENU_TITLE = "Day schedule"
+WEEKEND_MENU_INTRO = (
+    "Here you set which weekdays the bot may trigger for this scenario. "
+    "For example, mark Saturday and Sunday if the bot should reply only on your days off."
+)
+WEEKEND_RULES_INDICATOR = "Rules indicator: {indicator}"
+WEEKEND_MARKED_DAYS = "Marked days: {days}"
+WEEKEND_EXTRA_DATES = "Additional dates: {dates}"
+WEEKEND_REPLY_MODE = "Reply mode: {mode}"
+
+DAY_MODE_ALWAYS = "Always reply"
+DAY_MODE_WEEKDAYS = "Reply only on other days"
+DAY_MODE_WEEKENDS = "Reply only on marked days"
+
+BTN_ENABLE_DAY_SCHEDULE = "Enable day schedule"
+BTN_EXTRA_DATES = "Extra dates"
+BTN_MARKED_DAYS = "Marked days"
+BTN_OTHER_DAYS = "Other days"
+
+# --- Working hours (menu) ---
+
+WORK_MENU_TITLE = "Working hours"
+WORK_MENU_INTRO = "This setting limits the hours when the bot can trigger at all."
+WORK_LIMIT_INDICATOR = "Limit indicator: {indicator}"
+WORK_HOURS_VALUE = "Bot working hours: {hours}"
+BTN_LIMIT_BY_TIME = "Limit by time"
+
+# --- Wizard ---
+
+WIZARD_TITLE_NEW = "New auto-reply"
+WIZARD_TITLE_EDIT = "Edit auto-reply"
+
+WIZARD_STEP_TITLE = "Step 1. Enter a scenario title."
+WIZARD_REPLY_TEXT_PROMPT = "Send the text the bot should reply with."
+WIZARD_REPLY_TEXT_STEP = "Step 2. Send the text the bot should reply with."
+WIZARD_IMAGES_NOT_SUPPORTED = "Images are not supported yet."
+WIZARD_REPLY_TEXT_FIRST_EXAMPLES = (
+    "For example:\n"
+    "<i>I'll reply in a minute. What's your question?</i>\n"
+    "or:\n"
+    "<i>Good afternoon! Please message me during business hours — weekdays 9:00 to 18:00.</i>\n\n"
+    "Note that you can configure the auto-reply quite flexibly — "
+    "for example, only on your days off or after a shift."
+)
+
+WIZARD_TEMPLATE_STEP = "Step 3. Choose a template."
+WIZARD_TEMPLATE_AWAY_TITLE = "«Away» scenario"
+WIZARD_TEMPLATE_AWAY_TEXT = "«Please contact me only during business hours — Tuesdays 4:00 to 4:15»"
+WIZARD_TEMPLATE_SOON_TITLE = "«Back in a minute» scenario"
+WIZARD_TEMPLATE_SOON_TEXT = "«Yes, of course we need you dear client, I'm washing my hands, please don't look elsewhere, I'm right here»"
+WIZARD_TEMPLATE_CUSTOM_TITLE = "Custom scenario"
+WIZARD_TEMPLATE_CUSTOM_TEXT = "Full manual setup of all parameters."
+
+BTN_TEMPLATE_AWAY = "«Away» scenario"
+BTN_TEMPLATE_SOON = "«Back in a minute» scenario"
+BTN_TEMPLATE_CUSTOM = "Custom scenario"
+
+WIZARD_STEEL_PAUSE_QUESTION = (
+    "How many minutes should the bot wait before replying if the owner is silent?\n"
+    "If the client writes again before the reply, the timer starts over."
+)
+WIZARD_STEEL_PAUSE_DEFAULT = "<i>Default: {minutes} minutes</i>"
+
+WIZARD_REPEAT_QUESTION = "Can the bot reply again in the same conversation?"
+WIZARD_HOT_PAUSE_QUESTION = (
+    "How long until it can reply again?\n"
+    "Enter time as hh:mm. You can specify up to 100 hours."
+)
+
+WIZARD_WEEKEND_RULES_QUESTION = (
+    "Should this scenario be limited by weekdays?\n"
+    "For example, the bot might reply only on your days off."
+)
+WIZARD_WEEKEND_DAYS_QUESTION = (
+    "Mark the days when the bot should run for this scenario.\n"
+    "You can toggle buttons as many times as you like. When done, tap «Next»."
+)
+WIZARD_HOLIDAY_DATES_QUESTION = (
+    "Send additional dates in DD.MM format, one per line.\n"
+    "You can change this later."
+)
+WIZARD_HOLIDAY_DATES_CURRENT = "Current:\n{current}"
+WIZARD_ACTIVE_DAY_MODE_QUESTION = (
+    "When should this scenario reply?\n\n"
+    "On marked days, or on all other days except the marked ones?"
+)
+WIZARD_WORK_HOURS_QUESTION = "Should this scenario be limited by bot working hours?"
+WIZARD_WORK_TIME_RANGE_QUESTION = (
+    "Enter bot working hours as hh:mm-hh:mm, e.g. 9:00-20:00 or 21:00-8:00."
+)
+
+BTN_DAYMODE_WEEKENDS = "Reply only on marked days"
+BTN_DAYMODE_WEEKDAYS = "Reply only on other days"
+BTN_DAYMODE_ALWAYS = "Always reply"
+
+CONFIRM_FIELD_NAME = "Title:"
+CONFIRM_FIELD_REPLY = "Reply text:"
+CONFIRM_FIELD_STEEL_PAUSE = "Pause before reply:"
+CONFIRM_FIELD_REPEAT = "Repeat replies:"
+CONFIRM_FIELD_DAY_SCHEDULE = "Day schedule:"
+CONFIRM_FIELD_WORK_HOURS = "Bot working hours:"
+CONFIRM_DAY_SCHEDULE_DISABLED = "<b>Day schedule:</b> disabled"
+CONFIRM_DAY_SCHEDULE_ENABLED = "<b>Day schedule:</b>\n{details}"
+CONFIRM_READY = "All set?"
+
+# --- Schedule notes ---
+
+SCHEDULE_DAY_NOTE_SHORT = "Weekday is determined by the calendar date at the time of the message and when the reply is sent."
+
+SCHEDULE_DAY_NOTE = (
+    f"{SCHEDULE_DAY_NOTE_SHORT} "
+    "If bot working hours cross midnight (19:00–08:00), until the end of the morning part of working hours "
+    "the day when they started is kept: Tuesday 22:00 and Wednesday 07:00 count as the same Tuesday."
+)
+
+WORK_HOURS_NOTE = (
+    "If the end is earlier than the start (e.g. 19:00–08:00), working hours run through midnight into the morning. "
+    "In that morning part, the day schedule does not switch to the new calendar day."
+)
+
+# --- Weekdays ---
+
+DAY_LABELS = {
+    1: "Mon",
+    2: "Tue",
+    3: "Wed",
+    4: "Thu",
+    5: "Fri",
+    6: "Sat",
+    7: "Sun",
+}
+
+DAY_LABELS_LONG = {
+    1: "Monday",
+    2: "Tuesday",
+    3: "Wednesday",
+    4: "Thursday",
+    5: "Friday",
+    6: "Saturday",
+    7: "Sunday",
+}
+
+# --- Bot messages (bot_service) ---
+
+WIZARD_INPUT_ACK = "Thanks for your reply!"
+WIZARD_PRESS_BUTTON = "Please tap a button"
+
+FIRST_SCENARIO_TITLE = "😊"
+
+ERR_TIME_FORMAT = "Enter time as hh:mm."
+ERR_TIME_INVALID = "Invalid time."
+ERR_WORK_HOURS_HOUR_RANGE = "For working hours use hours from 00 to 23."
+ERR_WORK_TIME_RANGE_FORMAT = "Enter an interval as hh:mm-hh:mm, e.g. 9:00-20:00."
+ERR_HOLIDAY_DATE_FORMAT = "Additional dates must be in DD.MM format, one date per line."
+ERR_SCENARIO_NOT_FOUND = "Scenario not found."
+ERR_SCENARIO_SAVE_FAILED = "Could not save scenario: {error}"
+
+# --- Validation (scenario_manager) ---
+
+ERR_TITLE_EMPTY = "Scenario title cannot be empty."
+ERR_TITLE_TOO_LONG = "Title is too long (max. {max_len})."
+ERR_REPLY_EMPTY = "Auto-reply text cannot be empty."
+ERR_REPLY_TOO_LONG = "Auto-reply text is too long (max. {max_len})."
+ERR_STEEL_PAUSE_RANGE = "Wait pause must be between 1 and {max_minutes} minutes."
+ERR_HOT_PAUSE_RANGE = "Pause before repeat reply must be between 0 and {max_minutes} minutes."
+ERR_DAY_MODE_INVALID = "Invalid day mode."
+ERR_WORK_HOURS_REQUIRED = "For a time limit, specify bot working hours (start and end)."
+ERR_SCENARIO_LIMIT = "Scenario limit reached ({limit})."
+
+
+def delay_phrase(minutes: int) -> str:
+    hours, mins = divmod(minutes, 60)
+    if hours and mins:
+        return f"after {hours} h {mins} min."
+    if hours:
+        hour_word = "hour" if hours == 1 else "hours"
+        return f"after {hours} {hour_word}"
+    minute_word = "minute" if mins == 1 else "minutes"
+    return f"after {mins} {minute_word}"
+
+
+def help_days_text() -> str:
+    return HELP_DAYS.format(schedule_day_note=SCHEDULE_DAY_NOTE)
+
+
+def help_shifts_text() -> str:
+    return HELP_SHIFTS.format(work_hours_note=WORK_HOURS_NOTE)

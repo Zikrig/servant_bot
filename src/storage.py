@@ -5,6 +5,8 @@ from typing import Any
 
 import aiosqlite
 
+from config.i18n import DEFAULT_LOCALE, normalize_locale
+
 
 _MISSING = object()
 
@@ -66,7 +68,7 @@ class Storage:
         state["step_stack"] = Storage._loads_json(state.get("step_stack"), [])
         return state
 
-    async def get_or_create_user(self, telegram_user_id: int) -> dict:
+    async def get_or_create_user(self, telegram_user_id: int, *, language: str | None = None) -> dict:
         async with aiosqlite.connect(self.db_path) as conn:
             conn.row_factory = aiosqlite.Row
             row = await self._fetchone(
@@ -76,16 +78,24 @@ class Storage:
             )
             if row:
                 return dict(row)
+            locale = normalize_locale(language)
             cur = await conn.execute(
-                "INSERT INTO users (telegram_user_id, is_active) VALUES (?, 1)",
-                (telegram_user_id,),
+                "INSERT INTO users (telegram_user_id, is_active, language) VALUES (?, 1, ?)",
+                (telegram_user_id, locale),
             )
             await conn.commit()
             return {
                 "id": cur.lastrowid,
                 "telegram_user_id": telegram_user_id,
                 "is_active": 1,
+                "language": locale,
             }
+
+    async def update_user_language(self, user_id: int, language: str) -> None:
+        locale = normalize_locale(language)
+        async with aiosqlite.connect(self.db_path) as conn:
+            await conn.execute("UPDATE users SET language = ? WHERE id = ?", (locale, user_id))
+            await conn.commit()
 
     async def get_user_by_telegram_id(self, telegram_user_id: int) -> dict | None:
         async with aiosqlite.connect(self.db_path) as conn:

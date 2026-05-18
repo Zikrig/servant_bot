@@ -5,7 +5,8 @@ import logging
 import re
 from datetime import datetime, timedelta, timezone
 
-from config import ru as t
+from config.i18n import LOCALE_EMOJI, build_bot_deep_link, normalize_locale, parse_start_language
+from src.config import admin_telegram_id_set
 from src.panel_renderer import PanelRenderer
 from src.scenario_manager import ScenarioManager
 from src.storage import Storage
@@ -43,6 +44,19 @@ class BotService:
     def set_bot_username(self, bot_username: str) -> None:
         self.bot_username = bot_username.lstrip("@").lower()
 
+    async def _resolve_bot_username(self) -> str:
+        if self.bot_username:
+            return self.bot_username
+        me = await self.telegram.get_me()
+        username = me.get("username")
+        if not username:
+            raise RuntimeError("Telegram getMe returned no username.")
+        self.set_bot_username(username)
+        return self.bot_username
+
+    def _sync_locale(self, user: dict | None) -> None:
+        self.panel.set_locale(normalize_locale(user.get("language") if user else None))
+
     @staticmethod
     def _utc_now() -> datetime:
         return datetime.now(timezone.utc)
@@ -68,8 +82,8 @@ class BotService:
     def _reply_text(message: dict) -> str:
         return (message.get("text") or message.get("caption") or "").strip()
 
-    @staticmethod
-    def _parse_wait_time(raw: str) -> int:
+    def _parse_wait_time(self, raw: str) -> int:
+        t = self.panel.t
         match = BotService.TIME_RE.match(raw.strip())
         if not match:
             raise ValueError(t.ERR_TIME_FORMAT)
@@ -79,38 +93,37 @@ class BotService:
             raise ValueError(t.ERR_TIME_INVALID)
         return hour * 60 + minute
 
-    @staticmethod
-    def _parse_clock_time(raw: str) -> str:
-        minutes = BotService._parse_wait_time(raw)
+    def _parse_clock_time(self, raw: str) -> str:
+        t = self.panel.t
+        minutes = self._parse_wait_time(raw)
         hour = minutes // 60
         minute = minutes % 60
         if hour > 23:
             raise ValueError(t.ERR_WORK_HOURS_HOUR_RANGE)
         return f"{hour:02d}:{minute:02d}"
 
-    @staticmethod
-    def _parse_work_time_range(raw: str) -> tuple[str, str]:
+    def _parse_work_time_range(self, raw: str) -> tuple[str, str]:
+        t = self.panel.t
         text = raw.strip().replace("–", "-").replace("—", "-")
         parts = [part.strip() for part in text.split("-", 1)]
         if len(parts) != 2 or not parts[0] or not parts[1]:
             raise ValueError(t.ERR_WORK_TIME_RANGE_FORMAT)
-        return BotService._parse_clock_time(parts[0]), BotService._parse_clock_time(parts[1])
+        return self._parse_clock_time(parts[0]), self._parse_clock_time(parts[1])
 
-    @staticmethod
-    def _looks_like_work_time_range(raw: str) -> bool:
+    def _looks_like_work_time_range(self, raw: str) -> bool:
         text = raw.strip().replace("–", "-").replace("—", "-")
         parts = [part.strip() for part in text.split("-", 1)]
         if len(parts) != 2 or not parts[0] or not parts[1]:
             return False
         try:
-            BotService._parse_clock_time(parts[0])
-            BotService._parse_clock_time(parts[1])
+            self._parse_clock_time(parts[0])
+            self._parse_clock_time(parts[1])
         except ValueError:
             return False
         return True
 
-    @staticmethod
-    def _parse_holidays(raw: str) -> list[str]:
+    def _parse_holidays(self, raw: str) -> list[str]:
+        t = self.panel.t
         items = [line.strip() for line in raw.splitlines() if line.strip()]
         for item in items:
             if not BotService.DATE_RE.match(item):
@@ -154,6 +167,7 @@ class BotService:
         }
 
     def _enrich_draft_labels(self, draft: dict) -> dict:
+        t = self.panel.t
         result = dict(draft)
         if result.get("use_weekend_rules"):
             result["day_mode_label"] = self.panel.format_day_summary(result)
@@ -166,14 +180,22 @@ class BotService:
         return result
 
     async def _render_panel(self, chat_id: int, user_id: int) -> None:
+        user = await self.storage.get_user_by_id(user_id)
+        self._sync_locale(user)
         state = await self.storage.get_chat_state(user_id)
         current_view = state.get("current_view") or "main"
         selected_scenario_id = state.get("selected_scenario_id")
         selected_scenario = await self.storage.get_scenario(user_id, selected_scenario_id) if selected_scenario_id else None
-        user = await self.storage.get_user_by_id(user_id)
         parse_mode = None
+        current_locale = normalize_locale(user.get("language") if user else None)
 
-        if current_view == "help":
+        if current_view == "settings":
+            text = self.panel.build_settings_menu_text()
+            markup = self.panel.build_settings_menu_markup()
+        elif current_view == "language":
+            text = self.panel.build_language_menu_text(current_locale)
+            markup = self.panel.build_language_menu_markup(current_locale)
+        elif current_view == "help":
             text = self.panel.build_help_menu_text()
             markup = self.panel.build_help_menu_markup()
         elif current_view.startswith("help_"):
@@ -232,13 +254,15 @@ class BotService:
         await self._render_panel(chat_id, user_id)
 
     async def _start_new_wizard(self, chat_id: int, user_id: int) -> None:
+        user = await self.storage.get_user_by_id(user_id)
+        self._sync_locale(user)
         scenarios = await self.storage.list_scenarios(user_id)
         first_scenario = len(scenarios) == 0
         draft = self._new_draft()
         draft["_mode"] = "new"
         draft["_editing_scenario_id"] = None
         if first_scenario:
-            draft["title"] = t.FIRST_SCENARIO_TITLE
+            draft["title"] = self.panel.t.FIRST_SCENARIO_TITLE
             draft["_first_scenario"] = True
             start_step = "reply_text"
         else:
@@ -311,17 +335,25 @@ class BotService:
         await self._render_panel(chat_id, user_id)
 
     async def _save_draft(self, user_id: int, draft: dict) -> int:
+        user = await self.storage.get_user_by_id(user_id)
+        self._sync_locale(user)
+        locale_t = self.panel.t
         scenario_id = draft.get("_editing_scenario_id")
         payload = {key: value for key, value in draft.items() if not key.startswith("_")}
         if scenario_id:
-            updated = await self.scenarios.update_scenario(user_id, int(scenario_id), payload)
+            updated = await self.scenarios.update_scenario(
+                user_id,
+                int(scenario_id),
+                payload,
+                locale_t=locale_t,
+            )
             if not updated:
-                raise ValueError(t.ERR_SCENARIO_NOT_FOUND)
+                raise ValueError(locale_t.ERR_SCENARIO_NOT_FOUND)
             return int(scenario_id)
-        return await self.scenarios.add_scenario(user_id, payload)
+        return await self.scenarios.add_scenario(user_id, payload, locale_t=locale_t)
 
-    def _schedule_wizard_input_ack(self, chat_id: int, user_message_id: int) -> None:
-        asyncio.create_task(self._acknowledge_wizard_input(chat_id, user_message_id))
+    def _schedule_wizard_input_ack(self, chat_id: int, user_id: int, user_message_id: int) -> None:
+        asyncio.create_task(self._acknowledge_wizard_input(chat_id, user_id, user_message_id))
 
     def _schedule_wizard_validation_error(self, chat_id: int, user_message_id: int, error_text: str) -> None:
         asyncio.create_task(self._wizard_validation_error_flow(chat_id, user_message_id, error_text))
@@ -354,9 +386,11 @@ class BotService:
             self._delete_message_later(chat_id, bot_message_id, bot_delay_seconds),
         )
 
-    async def _acknowledge_wizard_input(self, chat_id: int, user_message_id: int) -> None:
+    async def _acknowledge_wizard_input(self, chat_id: int, user_id: int, user_message_id: int) -> None:
+        user = await self.storage.get_user_by_id(user_id)
+        self._sync_locale(user)
         try:
-            reply = await self.telegram.send_message(chat_id, t.WIZARD_INPUT_ACK)
+            reply = await self.telegram.send_message(chat_id, self.panel.t.WIZARD_INPUT_ACK)
         except Exception:
             self.logger.exception("Failed to send wizard input acknowledgement. chat_id=%s", chat_id)
             return
@@ -487,7 +521,7 @@ class BotService:
                 draft=draft,
             ):
                 if user_message_id is not None:
-                    self._schedule_wizard_input_ack(chat_id, user_message_id)
+                    self._schedule_wizard_input_ack(chat_id, user_id, user_message_id)
                 return True
         except ValueError as exc:
             if user_message_id is not None:
@@ -495,10 +529,11 @@ class BotService:
             else:
                 await self.telegram.send_message(chat_id, str(exc))
             return True
+        press_button = self.panel.t.WIZARD_PRESS_BUTTON
         if user_message_id is not None:
-            self._schedule_wizard_validation_error(chat_id, user_message_id, t.WIZARD_PRESS_BUTTON)
+            self._schedule_wizard_validation_error(chat_id, user_message_id, press_button)
         else:
-            await self.telegram.send_message(chat_id, t.WIZARD_PRESS_BUTTON)
+            await self.telegram.send_message(chat_id, press_button)
         return True
 
     async def _handle_wizard_text_input(
@@ -510,6 +545,8 @@ class BotService:
         user_message_id: int | None = None,
         message: dict | None = None,
     ) -> bool:
+        user = await self.storage.get_user_by_id(user_id)
+        self._sync_locale(user)
         state = await self.storage.get_chat_state(user_id)
         if state.get("current_view") != "wizard":
             return False
@@ -546,11 +583,38 @@ class BotService:
         if not applied:
             return False
         if user_message_id is not None:
-            self._schedule_wizard_input_ack(chat_id, user_message_id)
+            self._schedule_wizard_input_ack(chat_id, user_id, user_message_id)
         return True
 
-    async def handle_start(self, chat_id: int, telegram_user_id: int) -> None:
-        user = await self.storage.get_or_create_user(telegram_user_id)
+    def _language_display_names(self) -> dict[str, str]:
+        t = self.panel.t
+        return {
+            "ru": t.LANG_NAME_RU,
+            "en": t.LANG_NAME_EN,
+            "sp": t.LANG_NAME_SP,
+        }
+
+    async def _send_admin_language_links(self, chat_id: int, user: dict) -> None:
+        self._sync_locale(user)
+        t = self.panel.t
+        bot_username = await self._resolve_bot_username()
+        names = self._language_display_names()
+        lines = [t.ADM_LINKS_TITLE, ""]
+        for code in ("ru", "en", "sp"):
+            url = build_bot_deep_link(bot_username, code)
+            lines.append(f"{LOCALE_EMOJI[code]} {names[code]}: {url}")
+        await self.telegram.send_message(chat_id, "\n".join(lines))
+
+    async def handle_start(self, chat_id: int, telegram_user_id: int, *, start_text: str | None = None) -> None:
+        locale_from_link = parse_start_language(start_text or "")
+        if locale_from_link:
+            user = await self.storage.get_or_create_user(telegram_user_id, language=locale_from_link)
+            if normalize_locale(user.get("language")) != locale_from_link:
+                await self.storage.update_user_language(user["id"], locale_from_link)
+                user["language"] = locale_from_link
+        else:
+            user = await self.storage.get_or_create_user(telegram_user_id)
+        self._sync_locale(user)
         await self._show_view(
             chat_id,
             user["id"],
@@ -574,9 +638,16 @@ class BotService:
         if chat_type == "private":
             text = self._reply_text(message)
             user = await self.storage.get_or_create_user(telegram_user_id)
+            self._sync_locale(user)
             normalized = text.lower()
-            if normalized in {"", "/start", "/start@" + self.bot_username}:
-                await self.handle_start(chat_id, telegram_user_id)
+            if normalized.startswith("/start"):
+                await self.handle_start(chat_id, telegram_user_id, start_text=text)
+                return
+            if normalized == "/adm" or normalized.startswith("/adm@"):
+                if telegram_user_id not in admin_telegram_id_set():
+                    await self.telegram.send_message(chat_id, self.panel.t.ADM_ACCESS_DENIED)
+                    return
+                await self._send_admin_language_links(chat_id, user)
                 return
             if normalized in {"/cancel", "cancel"}:
                 await self._show_view(
@@ -912,6 +983,8 @@ class BotService:
             return
         user = await self.storage.get_or_create_user(telegram_user_id)
         user_id = user["id"]
+        self._sync_locale(user)
+        t = self.panel.t
         await self.telegram.answer_callback_query(callback_id)
 
         if data == "menu:main":
@@ -922,6 +995,19 @@ class BotService:
             return
         if data == "menu:help":
             await self._show_view(chat_id, user_id, "help")
+            return
+        if data == "menu:settings":
+            await self._show_view(chat_id, user_id, "settings")
+            return
+        if data == "menu:language":
+            await self._show_view(chat_id, user_id, "language")
+            return
+        if data.startswith("set:lang:"):
+            locale = normalize_locale(data.rsplit(":", 1)[-1])
+            await self.storage.update_user_language(user_id, locale)
+            user["language"] = locale
+            self._sync_locale(user)
+            await self._show_view(chat_id, user_id, "language")
             return
         if data.startswith("help:"):
             topic = data.rsplit(":", 1)[-1]
@@ -992,7 +1078,7 @@ class BotService:
                 return
             payload = self._scenario_to_draft(scenario)
             payload["use_weekend_rules"] = not scenario["use_weekend_rules"]
-            await self.scenarios.update_scenario(user_id, scenario_id, payload)
+            await self.scenarios.update_scenario(user_id, scenario_id, payload, locale_t=t)
             await self._show_view(chat_id, user_id, "weekend_menu", selected_scenario_id=scenario_id)
             return
         if data.startswith("we:day:"):
@@ -1010,7 +1096,7 @@ class BotService:
                 selected.add(day)
             payload["use_weekend_rules"] = True
             payload["weekend_days"] = sorted(selected)
-            await self.scenarios.update_scenario(user_id, scenario_id, payload)
+            await self.scenarios.update_scenario(user_id, scenario_id, payload, locale_t=t)
             await self._show_view(chat_id, user_id, "weekend_menu", selected_scenario_id=scenario_id)
             return
         if data.startswith("we:mode:"):
@@ -1022,7 +1108,7 @@ class BotService:
             payload = self._scenario_to_draft(scenario)
             payload["use_weekend_rules"] = True
             payload["active_day_mode"] = mode
-            await self.scenarios.update_scenario(user_id, scenario_id, payload)
+            await self.scenarios.update_scenario(user_id, scenario_id, payload, locale_t=t)
             await self._show_view(chat_id, user_id, "weekend_menu", selected_scenario_id=scenario_id)
             return
         if data.startswith("we:hol:"):
@@ -1046,7 +1132,7 @@ class BotService:
             elif not payload.get("work_start"):
                 payload["work_start"] = "09:00"
                 payload["work_end"] = "18:00"
-            await self.scenarios.update_scenario(user_id, scenario_id, payload)
+            await self.scenarios.update_scenario(user_id, scenario_id, payload, locale_t=t)
             await self._show_view(chat_id, user_id, "work_menu", selected_scenario_id=scenario_id)
             return
         if data.startswith("wh:edit:"):

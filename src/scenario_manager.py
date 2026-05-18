@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from config import ru as t
+from config.i18n import DEFAULT_LOCALE, load_locale
 from src.storage import Storage
 
 
@@ -20,7 +20,8 @@ class ScenarioManager:
         self.storage = storage
         self.limits = limits
 
-    def validate_payload(self, payload: dict[str, Any]) -> dict[str, Any]:
+    def validate_payload(self, payload: dict[str, Any], *, locale_t=None) -> dict[str, Any]:
+        t = locale_t or load_locale(DEFAULT_LOCALE)
         title = (payload.get("title") or "").strip()
         reply_text = (payload.get("reply_text") or "").strip()
         if not title:
@@ -82,17 +83,22 @@ class ScenarioManager:
             "template_code": payload.get("template_code") or "custom",
         }
 
-    async def add_scenario(self, user_id: int, payload: dict[str, Any]) -> int:
+    async def add_scenario(self, user_id: int, payload: dict[str, Any], *, locale_t=None) -> int:
+        t = locale_t or load_locale(DEFAULT_LOCALE)
         count = await self.storage.count_scenarios(user_id)
         if count >= self.limits.max_scenarios_per_user:
             raise ValueError(t.ERR_SCENARIO_LIMIT.format(limit=self.limits.max_scenarios_per_user))
-        return await self.storage.create_scenario(user_id, self.validate_payload(payload))
+        return await self.storage.create_scenario(user_id, self.validate_payload(payload, locale_t=t))
 
     async def delete_scenario(self, user_id: int, scenario_id: int) -> bool:
         return await self.storage.delete_scenario(user_id, scenario_id)
 
-    async def update_scenario(self, user_id: int, scenario_id: int, payload: dict[str, Any]) -> bool:
-        return await self.storage.update_scenario(user_id, scenario_id, self.validate_payload(payload))
+    async def update_scenario(self, user_id: int, scenario_id: int, payload: dict[str, Any], *, locale_t=None) -> bool:
+        return await self.storage.update_scenario(
+            user_id,
+            scenario_id,
+            self.validate_payload(payload, locale_t=locale_t),
+        )
 
     async def toggle_scenario(self, user_id: int, scenario_id: int) -> bool:
         scenario = await self.storage.get_scenario(user_id, scenario_id)

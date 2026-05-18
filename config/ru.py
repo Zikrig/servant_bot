@@ -47,6 +47,22 @@ BTN_SCENARIO = "Сценарий"
 BTN_NEW_SCENARIO = "Новый сценарий"
 BTN_AUTORESPONDERS = "Автоответчики"
 BTN_HOW_IT_WORKS = "Как это работает"
+BTN_SETTINGS = "Настройки"
+
+# --- Настройки и язык ---
+
+SETTINGS_MENU_TITLE = "Настройки"
+SETTINGS_MENU_BODY = "Выберите раздел:"
+BTN_SETTINGS_LANGUAGE = "🌐 Язык"
+
+LANGUAGE_MENU_TITLE = "Язык"
+LANGUAGE_MENU_BODY = "Текущий язык: {current}\n\nВыберите язык интерфейса:"
+LANG_NAME_RU = "Русский"
+LANG_NAME_EN = "English"
+LANG_NAME_SP = "Español"
+
+ADM_LINKS_TITLE = "Ссылки для входа по языкам"
+ADM_ACCESS_DENIED = "Команда доступна только администраторам."
 
 # --- Справка ---
 
@@ -177,7 +193,7 @@ BTN_EDIT_WORK_HOURS = "Рабочее время"
 BTN_DELETE = "Удалить"
 
 REPEAT_ONCE_PER_CHAT = "только один раз за переписку"
-REPEAT_ALLOWED_NO_HOT = "разрешено, без дополнительной горячей паузы"
+REPEAT_ALLOWED_NO_HOT = "разрешено, сразу"
 REPEAT_ALLOWED_AFTER = "разрешено, повторно не раньше чем через {time}"
 
 CONFIRM_REPEAT_NO = "нет"

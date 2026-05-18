@@ -20,6 +20,19 @@ class Settings(BaseSettings):
     max_scenario_title_len: int = Field(default=64, alias="MAX_SCENARIO_TITLE_LEN")
     max_scenario_reply_len: int = Field(default=4000, alias="MAX_SCENARIO_REPLY_LEN")
     scheduler_poll_seconds: int = Field(default=15, alias="SCHEDULER_POLL_SECONDS")
+    admin_telegram_ids: str = Field(default="", alias="ADMIN_TELEGRAM_IDS")
 
 
 settings = Settings()
+
+
+def admin_telegram_id_set() -> set[int]:
+    raw = settings.admin_telegram_ids.strip()
+    if not raw:
+        return set()
+    result: set[int] = set()
+    for part in raw.split(","):
+        part = part.strip()
+        if part:
+            result.add(int(part))
+    return result

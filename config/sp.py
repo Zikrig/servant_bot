@@ -1,0 +1,411 @@
+"""Todos los textos visibles para el usuario del bot (botones, menús, ayuda, errores)."""
+
+from __future__ import annotations
+
+# --- Botones y etiquetas generales ---
+
+BTN_BACK = "Atrás"
+BTN_YES = "Sí"
+BTN_NO = "No"
+BTN_NEXT = "Siguiente"
+BTN_SAVE = "Guardar"
+BTN_START = "EMPEZAR"
+BTN_ADD = "➕ Añadir"
+BTN_DEFAULT = "Por defecto"
+BTN_NOT_NOW = "Ahora no"
+BTN_CHANGE_TIME = "Cambiar hora"
+
+LABEL_YES = "Sí"
+LABEL_NO = "No"
+
+PLACEHOLDER_NOT_SET = "sin especificar"
+PLACEHOLDER_DISABLED = "desactivado"
+PLACEHOLDER_NOT_CONFIGURED = "sin configurar"
+PLACEHOLDER_NOT_SELECTED = "sin seleccionar"
+PLACEHOLDER_NOT_LISTED = "sin indicar"
+PLACEHOLDER_NOTHING_YET = "Aún no se ha indicado nada."
+
+UNIT_MINUTES = "min."
+
+# --- Menú principal ---
+
+MAIN_GREETING_EMPTY = (
+    "Hola. Este es un bot de autorespuesta.\n"
+    "Ahora Telegram permite que los bots escriban directamente en los mensajes privados.\n\n"
+    "Conecta tu bot de autorespuesta y evita distracciones innecesarias.\n"
+    "Puedes configurar el bot con bastante flexibilidad.\n"
+    "¿Empezamos?"
+)
+
+MAIN_GREETING = (
+    "Hola.\n\n"
+    "Aquí puedes configurar autorespuestas para los chats en los que gestionas la conversación "
+    "y has añadido al bot como administrador.\n"
+    "Primero crea un escenario y luego actívalo. Después, el bot esperará tu pausa y responderá "
+    "solo según las condiciones que definas."
+)
+
+BTN_SCENARIO = "Escenario"
+BTN_NEW_SCENARIO = "Nuevo escenario"
+BTN_AUTORESPONDERS = "Autorespuestas"
+BTN_HOW_IT_WORKS = "Cómo funciona"
+BTN_SETTINGS = "Ajustes"
+
+# --- Ajustes e idioma ---
+
+SETTINGS_MENU_TITLE = "Ajustes"
+SETTINGS_MENU_BODY = "Elija una sección:"
+BTN_SETTINGS_LANGUAGE = "🌐 Idioma"
+
+LANGUAGE_MENU_TITLE = "Idioma"
+LANGUAGE_MENU_BODY = "Idioma actual: {current}\n\nElija el idioma de la interfaz:"
+LANG_NAME_RU = "Русский"
+LANG_NAME_EN = "English"
+LANG_NAME_SP = "Español"
+
+ADM_LINKS_TITLE = "Enlaces de acceso por idioma"
+ADM_ACCESS_DENIED = "Este comando solo está disponible para administradores."
+
+# --- Ayuda ---
+
+HELP_MENU_TITLE = "Cómo funciona"
+HELP_MENU_BODY = (
+    "Aquí encontrará artículos breves sobre la configuración del autorespondedor. "
+    "Elija un tema abajo."
+)
+
+BTN_HELP_BASICS = "Conceptos básicos"
+BTN_HELP_SETUP = "Cómo configurar el bot"
+BTN_HELP_PAUSE = "Pausa"
+BTN_HELP_REPEAT = "Respuestas repetidas"
+BTN_HELP_DAYS = "Configuración de días"
+BTN_HELP_SHIFTS = "Turnos horarios"
+BTN_HELP_MULTIPLE = "Varios escenarios"
+
+HELP_BASICS = (
+    "<b>Qué es este bot</b>\n\n"
+    "Es un bot de autorespuesta para su cuenta de Telegram.\n\n"
+    "Sirve para cubrirle en las conversaciones con clientes cuando está ocupado, "
+    "duerme o simplemente no puede responder de inmediato. El bot enviará por sí solo una respuesta "
+    "preparada de antemano si el cliente escribió y usted lleva en silencio más tiempo del configurado.\n\n"
+    "<b>Usted decide:</b>\n\n"
+    "- tras cuántos minutos puede responder el bot;\n"
+    "- si puede responder de nuevo;\n"
+    "- en qué días funciona;\n"
+    "- en qué horas puede activarse el bot.\n\n"
+    "<b>Para qué sirve</b>\n\n"
+    "El bot ayuda a:\n\n"
+    "- no perder clientes mientras está ocupado;\n"
+    "- dar de inmediato una respuesta clara;\n"
+    "- explicar cuándo volverá;\n"
+    "- trabajar según un horario, sin vigilar cada chat a mano.\n\n"
+    "<b>Ejemplos de textos de respuesta</b>\n\n"
+    "<i>¡Buenos días! Un momento...</i>\n\n"
+    "<i>Gracias por su mensaje. Estoy disponible de lunes a viernes de 9:00 a 18:00; "
+    "por favor, escriba en horario laboral.</i>"
+)
+
+HELP_SETUP = (
+    "Cómo configurar el bot\n\n"
+    "1. Abra Ajustes -> Mi cuenta -> Automatización de chats.\n"
+    "2. Elija este bot.\n"
+    "3. Indique en qué conversaciones debe actuar: todas, concretas o todas excepto algunas.\n"
+    "4. Vaya abajo a la sección de permisos.\n"
+    "5. Pulse en gestión de mensajes y compruebe que todas las casillas estén marcadas.\n"
+    "6. Cierre la ventana de automatización."
+)
+
+HELP_PAUSE = (
+    "Pausa\n\n"
+    "La pausa antes de responder indica cuánto espera el bot tras el último mensaje del cliente.\n\n"
+    "Ejemplo:\n"
+    "- pausa de 5 minutos;\n"
+    "- el cliente escribió a las 10:00;\n"
+    "- si no hubo mensajes nuevos y usted no respondió, el bot responderá después de las 10:05.\n\n"
+    "Si el cliente escribe de nuevo antes de la respuesta, el temporizador se reinicia."
+)
+
+HELP_REPEAT = (
+    "Respuestas repetidas\n\n"
+    "Aquí decide si el bot puede responder más de una vez en la misma conversación.\n\n"
+    "Opciones:\n"
+    "- no — solo una respuesta por conversación;\n"
+    "- sí, de inmediato — el bot puede volver a responder en el siguiente caso adecuado;\n"
+    "- sí, tras un tiempo — por ejemplo, tras 6 horas.\n\n"
+    "Es útil si no quiere autorespuestas demasiado frecuentes en un mismo chat."
+)
+
+HELP_DAYS = (
+    "Configuración de días\n\n"
+    "Puede activar un horario por días y elegir cuándo funciona el escenario.\n\n"
+    "Opciones:\n"
+    "- responder solo en los días marcados;\n"
+    "- no responder en los días marcados;\n"
+    "- sin restricción por días.\n\n"
+    "Puede marcar días de la semana y añadir fechas concretas en formato DD.MM.\n\n"
+    "{schedule_day_note}"
+)
+
+HELP_SHIFTS = (
+    "Turnos horarios\n\n"
+    "El horario laboral del bot limita las horas en las que el escenario puede activarse.\n\n"
+    "Ejemplos:\n"
+    "- 9:00-18:00 — turno diurno habitual;\n"
+    "- 21:00-8:00 — turno nocturno que cruza la medianoche.\n\n"
+    "{work_hours_note}"
+)
+
+HELP_MULTIPLE = (
+    "Varios escenarios\n\n"
+    "Puede crear muchos escenarios con distintos textos y ajustes.\n\n"
+    "Por ejemplo:\n"
+    "- un escenario para fines de semana;\n"
+    "- otro para el turno nocturno;\n"
+    "- un tercero con otro texto y otra pausa.\n\n"
+    "Pero solo puede estar activo un escenario a la vez, para que las reglas no entren en conflicto."
+)
+
+# --- Lista de autorespuestas ---
+
+AUTO_LIST_TITLE = "Autorespuestas"
+AUTO_LIST_EMPTY = (
+    "Aún no tiene escenarios. Cree el primero y actívelo para que el bot empiece a responder "
+    "en los chats que gestiona."
+)
+AUTO_LIST_BODY = (
+    "Pulse un escenario para abrir la ficha y cambiar los parámetros.\n"
+    "El indicador verde muestra el escenario activado."
+)
+
+# --- Ficha del escenario ---
+
+SCENARIO_ENABLED = "🟢 Activado"
+SCENARIO_DISABLED = "🔴 Desactivado"
+
+FIELD_REPLY_TEXT = "Texto de respuesta:"
+FIELD_STEEL_PAUSE = "Pausa antes de responder:"
+FIELD_REPEAT = "Respuestas repetidas:"
+FIELD_DAY_SCHEDULE = "Horario por días:"
+FIELD_WORK_HOURS = "Horario laboral del bot:"
+
+BTN_EDIT_TITLE = "Nombre"
+BTN_EDIT_REPLY_TEXT = "Texto de respuesta"
+BTN_EDIT_STEEL_PAUSE = "Pausa antes de responder"
+BTN_EDIT_REPEAT = "Respuestas repetidas"
+BTN_EDIT_DAY_SCHEDULE = "Horario por días"
+BTN_EDIT_WORK_HOURS = "Horario laboral"
+BTN_DELETE = "Eliminar"
+
+REPEAT_ONCE_PER_CHAT = "solo una vez por conversación"
+REPEAT_ALLOWED_NO_HOT = "permitido, de inmediato"
+REPEAT_ALLOWED_AFTER = "permitido, de nuevo no antes de {time}"
+
+CONFIRM_REPEAT_NO = "no"
+CONFIRM_REPEAT_YES_NOW = "sí, de inmediato"
+CONFIRM_REPEAT_YES_AFTER = "sí, {delay}"
+
+WORK_HOURS_UNLIMITED = "sin límite horario"
+DAY_SCHEDULE_ANY_DAY = "Por ahora se ignora y se responde cualquier día."
+DAY_SCHEDULE_IF_THESE_DAYS = "Si se responde en estos días, entonces:"
+DAY_SCHEDULE_MARKED_DAYS = "<b>Días marcados:</b> {days}"
+DAY_SCHEDULE_EXTRA_DATES = "<b>Fechas adicionales:</b> {dates}"
+DAY_SCHEDULE_REPLY_IN_DAYS = "<i>Respondemos en estos días</i>"
+DAY_SCHEDULE_SKIP_IN_DAYS = "<i>NO respondemos en estos días</i>"
+
+# --- Eliminación ---
+
+DELETE_CONFIRM = "¿Eliminar el autorespondedor «{title}»?"
+BTN_DELETE_YES = "Sí, eliminar"
+BTN_DELETE_NO = "No, volver"
+
+# --- Horario por días (menú) ---
+
+WEEKEND_MENU_TITLE = "Horario por días"
+WEEKEND_MENU_INTRO = (
+    "Aquí configura en qué días de la semana puede activarse el bot con este escenario. "
+    "Por ejemplo, marque sábado y domingo si el bot debe responder solo en su fin de semana."
+)
+WEEKEND_RULES_INDICATOR = "Indicador de reglas: {indicator}"
+WEEKEND_MARKED_DAYS = "Días marcados: {days}"
+WEEKEND_EXTRA_DATES = "Fechas adicionales: {dates}"
+WEEKEND_REPLY_MODE = "Modo de respuesta: {mode}"
+
+DAY_MODE_ALWAYS = "Responder siempre"
+DAY_MODE_WEEKDAYS = "Responder solo en los demás días"
+DAY_MODE_WEEKENDS = "Responder solo en los días marcados"
+
+BTN_ENABLE_DAY_SCHEDULE = "Activar horario por días"
+BTN_EXTRA_DATES = "Fechas adic."
+BTN_MARKED_DAYS = "Días marcados"
+BTN_OTHER_DAYS = "Demás días"
+
+# --- Horario laboral (menú) ---
+
+WORK_MENU_TITLE = "Horario laboral"
+WORK_MENU_INTRO = "Este parámetro limita las horas en las que el bot puede activarse."
+WORK_LIMIT_INDICATOR = "Indicador de límite: {indicator}"
+WORK_HOURS_VALUE = "Horario laboral del bot: {hours}"
+BTN_LIMIT_BY_TIME = "Limitar por horario"
+
+# --- Asistente ---
+
+WIZARD_TITLE_NEW = "Nuevo autorespondedor"
+WIZARD_TITLE_EDIT = "Editar autorespondedor"
+
+WIZARD_STEP_TITLE = "Paso 1. Introduzca el nombre del escenario."
+WIZARD_REPLY_TEXT_PROMPT = "Envíe el texto con el que debe responder el bot."
+WIZARD_REPLY_TEXT_STEP = "Paso 2. Envíe el texto con el que debe responder el bot."
+WIZARD_IMAGES_NOT_SUPPORTED = "Las imágenes aún no están soportadas."
+WIZARD_REPLY_TEXT_FIRST_EXAMPLES = (
+    "Por ejemplo:\n"
+    "<i>Responderé en un minuto. ¿En qué puedo ayudarle?</i>\n"
+    "o bien:\n"
+    "<i>¡Buenos días! Por favor, escriba en mi horario laboral: de lunes a viernes de 9:00 a 18:00.</i>\n\n"
+    "Tenga en cuenta que puede configurar el autorespondedor con bastante flexibilidad — "
+    "por ejemplo, para que funcione solo en sus fines de semana o después del turno."
+)
+
+WIZARD_TEMPLATE_STEP = "Paso 3. Elija una plantilla."
+WIZARD_TEMPLATE_AWAY_TITLE = "Escenario «No estoy»"
+WIZARD_TEMPLATE_AWAY_TEXT = "«Por favor, contacte solo en horario laboral: los martes de 4:00 a 4:15»"
+WIZARD_TEMPLATE_SOON_TITLE = "Escenario «Vuelvo en un minuto»"
+WIZARD_TEMPLATE_SOON_TEXT = "«Sí, claro que le necesitamos, estimado cliente; me lavo las manos, le ruego que no busque otras opciones, ya estoy aquí»"
+WIZARD_TEMPLATE_CUSTOM_TITLE = "Escenario propio"
+WIZARD_TEMPLATE_CUSTOM_TEXT = "Configuración completa de todos los parámetros a mano."
+
+BTN_TEMPLATE_AWAY = "Escenario «No estoy»"
+BTN_TEMPLATE_SOON = "Escenario «Vuelvo en un minuto»"
+BTN_TEMPLATE_CUSTOM = "Escenario propio"
+
+WIZARD_STEEL_PAUSE_QUESTION = (
+    "¿Tras cuántos minutos debe responder el bot si el propietario guarda silencio?\n"
+    "Si el cliente escribe de nuevo antes de la respuesta, el temporizador se reinicia."
+)
+WIZARD_STEEL_PAUSE_DEFAULT = "<i>Por defecto: {minutes} minutos</i>"
+
+WIZARD_REPEAT_QUESTION = "¿Puede el bot responder de nuevo en la misma conversación?"
+WIZARD_HOT_PAUSE_QUESTION = (
+    "¿Tras cuánto tiempo puede volver a responder?\n"
+    "Introduzca la hora en formato hh:mm. Puede indicar hasta 100 horas."
+)
+
+WIZARD_WEEKEND_RULES_QUESTION = (
+    "¿Debe limitarse el escenario por días de la semana?\n"
+    "Por ejemplo, el bot puede responder solo cuando usted tiene fin de semana."
+)
+WIZARD_WEEKEND_DAYS_QUESTION = (
+    "Marque los días en los que el bot debe funcionar con este escenario.\n"
+    "Puede alternar los botones las veces que quiera. Cuando termine, pulse «Siguiente»."
+)
+WIZARD_HOLIDAY_DATES_QUESTION = (
+    "Envíe fechas adicionales en formato DD.MM, una por línea.\n"
+    "Podrá cambiarlas más adelante."
+)
+WIZARD_HOLIDAY_DATES_CURRENT = "Ahora:\n{current}"
+WIZARD_ACTIVE_DAY_MODE_QUESTION = (
+    "¿Cuándo debe responder este escenario?\n\n"
+    "¿En los días marcados o, al contrario, en todos los demás días excepto los marcados?"
+)
+WIZARD_WORK_HOURS_QUESTION = "¿Debe limitarse el escenario por el horario laboral del bot?"
+WIZARD_WORK_TIME_RANGE_QUESTION = (
+    "Introduzca el intervalo del horario laboral del bot en formato hh:mm-hh:mm, "
+    "por ejemplo 9:00-20:00 o 21:00-8:00."
+)
+
+BTN_DAYMODE_WEEKENDS = "Responder solo en los días marcados"
+BTN_DAYMODE_WEEKDAYS = "Responder solo en los demás días"
+BTN_DAYMODE_ALWAYS = "Responder siempre"
+
+CONFIRM_FIELD_NAME = "Nombre:"
+CONFIRM_FIELD_REPLY = "Texto de respuesta:"
+CONFIRM_FIELD_STEEL_PAUSE = "Pausa antes de responder:"
+CONFIRM_FIELD_REPEAT = "Respuestas repetidas:"
+CONFIRM_FIELD_DAY_SCHEDULE = "Horario por días:"
+CONFIRM_FIELD_WORK_HOURS = "Horario laboral del bot:"
+CONFIRM_DAY_SCHEDULE_DISABLED = "<b>Horario por días:</b> desactivado"
+CONFIRM_DAY_SCHEDULE_ENABLED = "<b>Horario por días:</b>\n{details}"
+CONFIRM_READY = "¿Todo listo?"
+
+# --- Notas de horario ---
+
+SCHEDULE_DAY_NOTE_SHORT = "El día de la semana se toma de la fecha del calendario en el momento del mensaje y del envío de la respuesta."
+
+SCHEDULE_DAY_NOTE = (
+    f"{SCHEDULE_DAY_NOTE_SHORT} "
+    "Si el horario laboral del bot cruza la medianoche (19:00–08:00), hasta el final de la parte matutina "
+    "del horario laboral se mantiene el día en que empezó: el martes a las 22:00 y el miércoles a las 07:00 "
+    "cuentan como un solo martes."
+)
+
+WORK_HOURS_NOTE = (
+    "Si el final es anterior al inicio (por ejemplo 19:00–08:00), el horario laboral del bot continúa "
+    "tras la medianoche hasta la mañana. En esa parte matutina, el horario por días no pasa al nuevo día del calendario."
+)
+
+# --- Días de la semana ---
+
+DAY_LABELS = {
+    1: "Lun",
+    2: "Mar",
+    3: "Mié",
+    4: "Jue",
+    5: "Vie",
+    6: "Sáb",
+    7: "Dom",
+}
+
+DAY_LABELS_LONG = {
+    1: "Lunes",
+    2: "Martes",
+    3: "Miércoles",
+    4: "Jueves",
+    5: "Viernes",
+    6: "Sábado",
+    7: "Domingo",
+}
+
+# --- Mensajes del bot (bot_service) ---
+
+WIZARD_INPUT_ACK = "¡Gracias por su respuesta!"
+WIZARD_PRESS_BUTTON = "Por favor, pulse un botón"
+
+FIRST_SCENARIO_TITLE = "😊"
+
+ERR_TIME_FORMAT = "Introduzca la hora en formato hh:mm."
+ERR_TIME_INVALID = "La hora indicada no es válida."
+ERR_WORK_HOURS_HOUR_RANGE = "Para el horario laboral use horas de 00 a 23."
+ERR_WORK_TIME_RANGE_FORMAT = "Introduzca el intervalo en formato hh:mm-hh:mm, por ejemplo 9:00-20:00."
+ERR_HOLIDAY_DATE_FORMAT = "Las fechas adicionales se introducen en formato DD.MM, una fecha por línea."
+ERR_SCENARIO_NOT_FOUND = "Escenario no encontrado."
+ERR_SCENARIO_SAVE_FAILED = "No se pudo guardar el escenario: {error}"
+
+# --- Validación (scenario_manager) ---
+
+ERR_TITLE_EMPTY = "El nombre del escenario no puede estar vacío."
+ERR_TITLE_TOO_LONG = "El nombre es demasiado largo (máx. {max_len})."
+ERR_REPLY_EMPTY = "El texto de autorespuesta no puede estar vacío."
+ERR_REPLY_TOO_LONG = "El texto de autorespuesta es demasiado largo (máx. {max_len})."
+ERR_STEEL_PAUSE_RANGE = "La pausa de espera debe ser de 1 a {max_minutes} minutos."
+ERR_HOT_PAUSE_RANGE = "La pausa antes de responder de nuevo debe ser de 0 a {max_minutes} minutos."
+ERR_DAY_MODE_INVALID = "Modo de días no válido."
+ERR_WORK_HOURS_REQUIRED = "Para limitar por horario, indique el horario laboral del bot (inicio y fin)."
+ERR_SCENARIO_LIMIT = "Se alcanzó el límite de escenarios ({limit})."
+
+
+def delay_phrase(minutes: int) -> str:
+    hours, mins = divmod(minutes, 60)
+    if hours and mins:
+        return f"en {hours} h {mins} min."
+    if hours:
+        hour_word = "hora" if hours == 1 else "horas"
+        return f"en {hours} {hour_word}"
+    minute_word = "minuto" if mins == 1 else "minutos"
+    return f"en {mins} {minute_word}"
+
+
+def help_days_text() -> str:
+    return HELP_DAYS.format(schedule_day_note=SCHEDULE_DAY_NOTE)
+
+
+def help_shifts_text() -> str:
+    return HELP_SHIFTS.format(work_hours_note=WORK_HOURS_NOTE)
