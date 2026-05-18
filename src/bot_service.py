@@ -181,6 +181,7 @@ class BotService:
         elif current_view.startswith("help_"):
             text = self.panel.build_help_article_text(current_view.removeprefix("help_"))
             markup = self.panel.build_help_article_markup()
+            parse_mode = "HTML"
         elif current_view == "auto_list":
             items = await self.storage.list_scenarios(user_id)
             text = self.panel.build_autoresponders_text(items)
