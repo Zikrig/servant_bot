@@ -60,7 +60,7 @@ class ScenarioManager:
         work_start = payload.get("work_start")
         work_end = payload.get("work_end")
         if use_work_hours and (not work_start or not work_end):
-            raise ValueError("Для ограничения по времени нужны начало и конец дежурства.")
+            raise ValueError("Для ограничения по времени укажите рабочее время бота (начало и конец).")
         if not use_work_hours:
             work_start = None
             work_end = None
