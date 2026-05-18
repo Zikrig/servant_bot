@@ -17,6 +17,7 @@ class BotService:
     MOSCOW_TZ = timezone(timedelta(hours=3))
     WIZARD_INPUT_ACK_TEXT = "Спасибо за ответ!"
     WIZARD_INPUT_ACK_DELETE_SECONDS = 3
+    FIRST_SCENARIO_TITLE = "😊"
 
     def __init__(
         self,
@@ -203,14 +204,22 @@ class BotService:
         await self._render_panel(chat_id, user_id)
 
     async def _start_new_wizard(self, chat_id: int, user_id: int) -> None:
+        scenarios = await self.storage.list_scenarios(user_id)
+        first_scenario = len(scenarios) == 0
         draft = self._new_draft()
         draft["_mode"] = "new"
         draft["_editing_scenario_id"] = None
+        if first_scenario:
+            draft["title"] = self.FIRST_SCENARIO_TITLE
+            draft["_first_scenario"] = True
+            start_step = "reply_text"
+        else:
+            start_step = "title"
         await self._show_view(
             chat_id,
             user_id,
             "wizard",
-            pending_field="title",
+            pending_field=start_step,
             draft_data=draft,
             step_stack=[],
             selected_scenario_id=None,
@@ -243,6 +252,10 @@ class BotService:
         state = await self.storage.get_chat_state(user_id)
         stack = list(state.get("step_stack") or [])
         if not stack:
+            draft = dict(state.get("draft_data") or {})
+            if draft.get("_first_scenario") and (state.get("pending_field") or "") == "reply_text":
+                await self._show_view(chat_id, user_id, "main", pending_field=None, draft_data={}, step_stack=[])
+                return
             await self._show_view(chat_id, user_id, "auto_list", pending_field=None, draft_data={}, step_stack=[])
             return
         previous = stack.pop()

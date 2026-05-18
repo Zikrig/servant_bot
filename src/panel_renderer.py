@@ -277,6 +277,12 @@ class PanelRenderer:
         if step == "title":
             return f"{title}\n\nШаг 1. Введите название сценария."
         if step == "reply_text":
+            if draft.get("_first_scenario") and not editing:
+                return (
+                    f"{title}\n\n"
+                    "Отправьте текст, которым бот должен отвечать.\n"
+                    "Сохранятся переносы строк, но вложения не сохраняются."
+                )
             return (
                 f"{title}\n\nШаг 2. Отправьте текст, которым бот должен отвечать.\n"
                 "Сохранятся переносы строк, но вложения не сохраняются."
