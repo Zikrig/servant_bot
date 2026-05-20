@@ -112,13 +112,19 @@ HELP_BASICS = (
 )
 
 HELP_SETUP = (
-    "How to set up the bot\n\n"
-    "1. Open Settings -> My Account -> Chat automation.\n"
+    "<b>How to set up the bot</b>\n\n"
+    "1. Open Settings → My Account → Chat automation.\n"
     "2. Select this bot.\n"
     "3. Choose which chats it should act in: all, specific ones, or all except some.\n"
     "4. Go to the permissions section at the bottom.\n"
     "5. Tap message management and make sure all checkboxes are enabled.\n"
-    "6. Close the automation window."
+    "6. Close the automation window.\n"
+    "7. Check that everything is set up correctly in one of the chats. In a chat the bot manages, "
+    "you'll see a notice at the top saying \"The bot manages this chat\". "
+    "If it says \"The bot has access to this chat\", go back to step 4. "
+    "If nothing is shown, go through all the steps again.\n\n"
+    "<i>Note: if you don't want the bot to reply to a user, tap STOP in that chat. "
+    "While the bot is active, it will reply unless you reply yourself first.</i>"
 )
 
 HELP_PAUSE = (

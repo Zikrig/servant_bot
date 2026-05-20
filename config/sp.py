@@ -115,13 +115,19 @@ HELP_BASICS = (
 )
 
 HELP_SETUP = (
-    "Cómo configurar el bot\n\n"
-    "1. Abra Ajustes -> Mi cuenta -> Automatización de chats.\n"
+    "<b>Cómo configurar el bot</b>\n\n"
+    "1. Abra Ajustes → Mi cuenta → Automatización de chats.\n"
     "2. Elija este bot.\n"
     "3. Indique en qué conversaciones debe actuar: todas, concretas o todas excepto algunas.\n"
     "4. Vaya abajo a la sección de permisos.\n"
     "5. Pulse en gestión de mensajes y compruebe que todas las casillas estén marcadas.\n"
-    "6. Cierre la ventana de automatización."
+    "6. Cierre la ventana de automatización.\n"
+    "7. Compruebe que todo está bien configurado en uno de los chats. En un chat que el bot gestiona, "
+    "arriba verá un aviso con el texto «El bot gestiona este chat». "
+    "Si dice «el bot tiene acceso a este chat», vuelva al paso 4. "
+    "Si no aparece nada, repita todos los pasos.\n\n"
+    "<i>Nota: si no quiere que el bot responda a un usuario, pulse STOP en ese chat. "
+    "Mientras el bot esté activo, responderá salvo que usted responda primero.</i>"
 )
 
 HELP_PAUSE = (
