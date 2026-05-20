@@ -10,6 +10,7 @@ from config.i18n import (
     format_utc_offset,
     format_utc_offset_minutes,
     load_locale,
+    normalize_locale,
 )
 
 
@@ -193,15 +194,20 @@ class PanelRenderer:
         rows.append([{"text": self.t.BTN_BACK, "callback_data": back_callback}])
         return {"inline_keyboard": rows}
 
-    def build_language_menu_text(self, current_locale: str) -> str:
-        emoji = LOCALE_EMOJI.get(current_locale, "")
-        current = f"{emoji} {self._language_name(current_locale)}".strip()
+    def build_language_menu_text(self, stored_language: str | None) -> str:
+        if stored_language is None:
+            current = self.t.LANGUAGE_NOT_SET
+        else:
+            locale = normalize_locale(stored_language)
+            emoji = LOCALE_EMOJI.get(locale, "")
+            current = f"{emoji} {self._language_name(locale)}".strip()
         return self.t.LANGUAGE_MENU_BODY.format(current=current)
 
-    def build_language_menu_markup(self, current_locale: str) -> dict:
+    def build_language_menu_markup(self, stored_language: str | None) -> dict:
+        selected = normalize_locale(stored_language) if stored_language else None
         rows: list[list[dict]] = []
         for code in ("ru", "en", "sp"):
-            marker = "🟢 " if code == current_locale else ""
+            marker = "🟢 " if code == selected else ""
             emoji = LOCALE_EMOJI[code]
             rows.append(
                 [

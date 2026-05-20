@@ -65,6 +65,7 @@ TIMEZONE_GATE_BODY = (
 )
 
 LANGUAGE_MENU_TITLE = "Language"
+LANGUAGE_NOT_SET = "not selected"
 LANGUAGE_MENU_BODY = "Current language: {current}\n\nChoose interface language:"
 LANG_NAME_RU = "Русский"
 LANG_NAME_EN = "English"

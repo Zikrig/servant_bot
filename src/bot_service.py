@@ -206,7 +206,7 @@ class BotService:
         selected_scenario_id = state.get("selected_scenario_id")
         selected_scenario = await self.storage.get_scenario(user_id, selected_scenario_id) if selected_scenario_id else None
         parse_mode = None
-        current_locale = normalize_locale(user.get("language") if user else None)
+        stored_language = user.get("language") if user else None
 
         if current_view == "welcome_language":
             text = self.panel.build_welcome_language_text()
@@ -215,8 +215,8 @@ class BotService:
             text = self.panel.build_settings_menu_text()
             markup = self.panel.build_settings_menu_markup()
         elif current_view == "language":
-            text = self.panel.build_language_menu_text(current_locale)
-            markup = self.panel.build_language_menu_markup(current_locale)
+            text = self.panel.build_language_menu_text(stored_language)
+            markup = self.panel.build_language_menu_markup(stored_language)
         elif current_view == "timezone":
             offset = user.get("timezone_offset_minutes") if user else None
             text = self.panel.build_timezone_menu_text(offset, gate=False)
@@ -708,7 +708,7 @@ class BotService:
         await self.telegram.send_message(chat_id, "\n".join(lines))
 
     def _user_needs_language_pick(self, user: dict) -> bool:
-        return not bool(user.get("language_chosen"))
+        return user.get("language") is None
 
     async def _show_language_welcome(self, chat_id: int, user_id: int) -> None:
         await self._show_view(
@@ -727,7 +727,6 @@ class BotService:
             user = await self.storage.get_or_create_user(telegram_user_id, language=locale_from_link)
             await self.storage.update_user_language(user["id"], locale_from_link)
             user["language"] = locale_from_link
-            user["language_chosen"] = 1
             self._sync_locale(user)
             await self._show_view(
                 chat_id,
@@ -1109,7 +1108,6 @@ class BotService:
             onboarding = self._user_needs_language_pick(user)
             await self.storage.update_user_language(user_id, locale)
             user["language"] = locale
-            user["language_chosen"] = 1
             self._sync_locale(user)
             if onboarding:
                 await self._show_view(

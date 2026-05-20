@@ -86,6 +86,51 @@ CREATE TABLE IF NOT EXISTS conversation_state (
 """
 
 
+async def _migrate_users_language_schema(conn: aiosqlite.Connection) -> None:
+    rows = await (await conn.execute("PRAGMA table_info(users)")).fetchall()
+    columns = {row[1]: row for row in rows}
+    tables = {
+        row[0]
+        for row in await (await conn.execute("SELECT name FROM sqlite_master WHERE type='table'")).fetchall()
+    }
+    if "users" not in tables:
+        return
+    language_row = columns.get("language")
+    needs_rebuild = "language_chosen" in columns
+    if language_row is not None and language_row[3]:
+        needs_rebuild = True
+    if not needs_rebuild:
+        return
+
+    tz_column = "timezone_offset_minutes" if "timezone_offset_minutes" in columns else "NULL"
+    if "language_chosen" in columns:
+        language_expr = "CASE WHEN language_chosen = 0 THEN NULL ELSE language END"
+    else:
+        language_expr = "language"
+
+    await conn.execute(
+        f"""
+        CREATE TABLE users__lang_migrate (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            telegram_user_id INTEGER NOT NULL UNIQUE,
+            is_active INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            language TEXT,
+            timezone_offset_minutes INTEGER
+        )
+        """
+    )
+    await conn.execute(
+        f"""
+        INSERT INTO users__lang_migrate (id, telegram_user_id, is_active, created_at, language, timezone_offset_minutes)
+        SELECT id, telegram_user_id, is_active, created_at, {language_expr}, {tz_column}
+        FROM users
+        """
+    )
+    await conn.execute("DROP TABLE users")
+    await conn.execute("ALTER TABLE users__lang_migrate RENAME TO users")
+
+
 async def init_db(db_path: str) -> None:
     async with aiosqlite.connect(db_path) as conn:
         await conn.executescript(SCHEMA_SQL)
@@ -129,13 +174,8 @@ async def init_db(db_path: str) -> None:
 
         await ensure_column("conversation_state", "business_connection_id", "business_connection_id TEXT")
 
-        await ensure_column("users", "language", "language TEXT NOT NULL DEFAULT 'ru'")
-        user_columns = {
-            row[1] for row in await (await conn.execute("PRAGMA table_info(users)")).fetchall()
-        }
-        if "language_chosen" not in user_columns:
-            await conn.execute("ALTER TABLE users ADD COLUMN language_chosen INTEGER NOT NULL DEFAULT 0")
-            await conn.execute("UPDATE users SET language_chosen = 1")
+        await _migrate_users_language_schema(conn)
+        await ensure_column("users", "language", "language TEXT")
         await ensure_column("users", "timezone_offset_minutes", "timezone_offset_minutes INTEGER")
 
         await conn.execute("DROP TABLE IF EXISTS chat_messages")

@@ -5,7 +5,7 @@ from typing import Any
 
 import aiosqlite
 
-from config.i18n import DEFAULT_LOCALE, normalize_locale
+from config.i18n import normalize_locale
 
 
 _MISSING = object()
@@ -78,28 +78,23 @@ class Storage:
             )
             if row:
                 return dict(row)
-            locale = normalize_locale(language) if language else DEFAULT_LOCALE
-            language_chosen = 1 if language else 0
+            stored_language = normalize_locale(language) if language else None
             cur = await conn.execute(
-                "INSERT INTO users (telegram_user_id, is_active, language, language_chosen) VALUES (?, 1, ?, ?)",
-                (telegram_user_id, locale, language_chosen),
+                "INSERT INTO users (telegram_user_id, is_active, language) VALUES (?, 1, ?)",
+                (telegram_user_id, stored_language),
             )
             await conn.commit()
             return {
                 "id": cur.lastrowid,
                 "telegram_user_id": telegram_user_id,
                 "is_active": 1,
-                "language": locale,
-                "language_chosen": language_chosen,
+                "language": stored_language,
             }
 
     async def update_user_language(self, user_id: int, language: str) -> None:
         locale = normalize_locale(language)
         async with aiosqlite.connect(self.db_path) as conn:
-            await conn.execute(
-                "UPDATE users SET language = ?, language_chosen = 1 WHERE id = ?",
-                (locale, user_id),
-            )
+            await conn.execute("UPDATE users SET language = ? WHERE id = ?", (locale, user_id))
             await conn.commit()
 
     async def update_user_timezone(self, user_id: int, offset_minutes: int) -> None:

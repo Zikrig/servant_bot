@@ -4,7 +4,7 @@ import importlib
 import types
 
 SUPPORTED_LOCALES = frozenset({"ru", "en", "sp"})
-DEFAULT_LOCALE = "ru"
+DEFAULT_LOCALE = "en"
 
 LOCALE_EMOJI = {
     "ru": "🇷🇺",
