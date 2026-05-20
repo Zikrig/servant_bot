@@ -390,10 +390,26 @@ class BotService:
             return
         if return_action and return_action.startswith("tz_return:wizard:"):
             step = return_action.rsplit(":", 1)[-1]
-            await self.storage.update_chat_state(user_id, pending_action=None)
-            await self._wizard_next(chat_id, user_id, step)
+            stack = list(state.get("step_stack") or [])
+            current_step = state.get("pending_field")
+            if current_step and current_step != step:
+                stack.append(current_step)
+            await self.storage.update_chat_state(
+                user_id,
+                pending_action=None,
+                current_view="wizard",
+                pending_field=step,
+                step_stack=stack,
+            )
+            await self._render_panel(chat_id, user_id)
             return
-        await self._show_view(chat_id, user_id, "timezone", pending_action=None)
+        await self._show_view(
+            chat_id,
+            user_id,
+            "main",
+            pending_action=None,
+            selected_scenario_id=None,
+        )
 
     async def _wizard_next(self, chat_id: int, user_id: int, next_step: str) -> None:
         if next_step in {"weekend_rules", "work_hours"}:
@@ -1105,22 +1121,18 @@ class BotService:
             return
         if data.startswith("set:lang:"):
             locale = normalize_locale(data.rsplit(":", 1)[-1])
-            onboarding = self._user_needs_language_pick(user)
             await self.storage.update_user_language(user_id, locale)
             user["language"] = locale
             self._sync_locale(user)
-            if onboarding:
-                await self._show_view(
-                    chat_id,
-                    user_id,
-                    "main",
-                    pending_field=None,
-                    draft_data={},
-                    step_stack=[],
-                    selected_scenario_id=None,
-                )
-            else:
-                await self._show_view(chat_id, user_id, "language")
+            await self._show_view(
+                chat_id,
+                user_id,
+                "main",
+                pending_field=None,
+                draft_data={},
+                step_stack=[],
+                selected_scenario_id=None,
+            )
             return
         if data.startswith("help:"):
             topic = data.rsplit(":", 1)[-1]
