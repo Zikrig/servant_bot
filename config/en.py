@@ -181,7 +181,7 @@ HELP_MULTIPLE = (
 
 AUTO_LIST_TITLE = "Auto-replies"
 AUTO_LIST_EMPTY = (
-    "You don't have any scenarios yet. Create the first one and turn it on so the bot starts replying in managed chats."
+    "You don't have any scenarios yet. Create the first one and turn it on so the bot starts replying in automated chats."
 )
 AUTO_LIST_BODY = (
     "Tap a scenario to open its card and change settings.\n"

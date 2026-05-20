@@ -53,16 +53,6 @@ CREATE TABLE IF NOT EXISTS chat_state (
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
 
-CREATE TABLE IF NOT EXISTS managed_chats (
-    chat_id INTEGER PRIMARY KEY,
-    owner_user_id INTEGER NOT NULL,
-    owner_telegram_id INTEGER NOT NULL,
-    title TEXT,
-    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (owner_user_id) REFERENCES users(id) ON DELETE CASCADE
-);
-
 CREATE TABLE IF NOT EXISTS business_connections (
     business_connection_id TEXT PRIMARY KEY,
     owner_user_id INTEGER NOT NULL,
@@ -93,19 +83,6 @@ CREATE TABLE IF NOT EXISTS conversation_state (
     FOREIGN KEY (owner_user_id) REFERENCES users(id) ON DELETE CASCADE,
     FOREIGN KEY (scenario_id) REFERENCES scenarios(id) ON DELETE CASCADE
 );
-
-CREATE TABLE IF NOT EXISTS chat_messages (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    chat_id INTEGER NOT NULL,
-    message_id INTEGER,
-    sender_label TEXT NOT NULL,
-    text TEXT NOT NULL,
-    is_bot INTEGER NOT NULL DEFAULT 0,
-    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
-
-CREATE INDEX IF NOT EXISTS idx_chat_messages_chat_id_id
-ON chat_messages(chat_id, id DESC);
 """
 
 
@@ -160,5 +137,8 @@ async def init_db(db_path: str) -> None:
             await conn.execute("ALTER TABLE users ADD COLUMN language_chosen INTEGER NOT NULL DEFAULT 0")
             await conn.execute("UPDATE users SET language_chosen = 1")
         await ensure_column("users", "timezone_offset_minutes", "timezone_offset_minutes INTEGER")
+
+        await conn.execute("DROP TABLE IF EXISTS chat_messages")
+        await conn.execute("DROP TABLE IF EXISTS managed_chats")
 
         await conn.commit()

@@ -405,35 +405,6 @@ class Storage:
             )
             await conn.commit()
 
-    async def upsert_managed_chat(
-        self,
-        *,
-        chat_id: int,
-        owner_user_id: int,
-        owner_telegram_id: int,
-        title: str | None,
-    ) -> None:
-        async with aiosqlite.connect(self.db_path) as conn:
-            await conn.execute(
-                """
-                INSERT INTO managed_chats (chat_id, owner_user_id, owner_telegram_id, title, updated_at)
-                VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
-                ON CONFLICT(chat_id) DO UPDATE SET
-                    owner_user_id = excluded.owner_user_id,
-                    owner_telegram_id = excluded.owner_telegram_id,
-                    title = excluded.title,
-                    updated_at = CURRENT_TIMESTAMP
-                """,
-                (chat_id, owner_user_id, owner_telegram_id, title),
-            )
-            await conn.commit()
-
-    async def get_managed_chat(self, chat_id: int) -> dict | None:
-        async with aiosqlite.connect(self.db_path) as conn:
-            conn.row_factory = aiosqlite.Row
-            row = await self._fetchone(conn, "SELECT * FROM managed_chats WHERE chat_id = ?", (chat_id,))
-            return dict(row) if row else None
-
     async def upsert_business_connection(
         self,
         *,
@@ -672,37 +643,4 @@ class Storage:
                 item["extra_holidays"] = self._loads_json(item.get("extra_holidays"), [])
                 result.append(item)
             return result
-
-    async def append_chat_message(
-        self,
-        *,
-        chat_id: int,
-        message_id: int | None,
-        sender_label: str,
-        text: str,
-        is_bot: bool,
-    ) -> None:
-        async with aiosqlite.connect(self.db_path) as conn:
-            await conn.execute(
-                """
-                INSERT INTO chat_messages (chat_id, message_id, sender_label, text, is_bot)
-                VALUES (?, ?, ?, ?, ?)
-                """,
-                (chat_id, message_id, sender_label, text, 1 if is_bot else 0),
-            )
-            await conn.execute(
-                """
-                DELETE FROM chat_messages
-                WHERE chat_id = ?
-                  AND id NOT IN (
-                      SELECT id
-                      FROM chat_messages
-                      WHERE chat_id = ?
-                      ORDER BY id DESC
-                      LIMIT 200
-                  )
-                """,
-                (chat_id, chat_id),
-            )
-            await conn.commit()
 

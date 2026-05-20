@@ -1017,57 +1017,6 @@ class BotService:
                         return False
         return True
 
-    async def _handle_managed_chat_message(self, message: dict, *, source: str) -> None:
-        chat = message.get("chat", {})
-        chat_id = chat.get("id")
-        if chat_id is None:
-            return
-        owner = await self._resolve_managed_chat(chat_id, chat.get("title"))
-        if not owner:
-            return
-        scenario = owner["scenario"]
-        from_user = message.get("from", {})
-        sender_telegram_id = from_user.get("id")
-        if sender_telegram_id is None:
-            return
-        message_dt = self._message_datetime(message)
-        message_iso = self._to_iso(message_dt)
-        if sender_telegram_id == owner["owner_telegram_id"]:
-            await self.storage.mark_owner_activity(
-                chat_id=chat_id,
-                owner_user_id=owner["owner_user_id"],
-                owner_message_at=message_iso,
-            )
-            return
-        if not self._scenario_allows_time(scenario, message_dt):
-            return
-        conversation = await self.storage.get_conversation_state(chat_id, owner["owner_user_id"])
-        last_bot_reply_at = self._from_iso(conversation.get("last_bot_reply_at")) if conversation else None
-        last_owner_message_at = self._from_iso(conversation.get("last_owner_message_at")) if conversation else None
-        owner_replied_after_bot = bool(last_bot_reply_at and last_owner_message_at and last_owner_message_at > last_bot_reply_at)
-        if last_bot_reply_at and not owner_replied_after_bot and scenario["not_answer_twice"]:
-            return
-        due_dt = message_dt + timedelta(minutes=int(scenario["steel_pause_minutes"]))
-        if last_bot_reply_at and not owner_replied_after_bot and scenario.get("hot_pause_minutes") is not None:
-            hot_pause_deadline = last_bot_reply_at + timedelta(minutes=int(scenario["hot_pause_minutes"]))
-            if hot_pause_deadline > due_dt:
-                due_dt = hot_pause_deadline
-        await self.storage.schedule_conversation_reply(
-            chat_id=chat_id,
-            owner_user_id=owner["owner_user_id"],
-            scenario_id=scenario["id"],
-            due_at=self._to_iso(due_dt),
-            message_id=message.get("message_id"),
-            customer_message_at=message_iso,
-        )
-        self.logger.info(
-            "Scheduled auto-reply for chat_id=%s owner=%s due_at=%s source=%s",
-            chat_id,
-            owner["owner_telegram_id"],
-            self._to_iso(due_dt),
-            source,
-        )
-
     async def run_scheduler_loop(self, poll_seconds: int) -> None:
         while True:
             now = self._utc_now()
