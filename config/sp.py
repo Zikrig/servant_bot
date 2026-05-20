@@ -386,6 +386,10 @@ WIZARD_INPUT_ACK = "¡Gracias por su respuesta!"
 WIZARD_PRESS_BUTTON = "Por favor, pulse un botón"
 
 FIRST_SCENARIO_TITLE = "😊"
+FIRST_SCENARIO_DONE = (
+    "¡Excelente! Ha creado su primer escenario. "
+    "Ahora configure el bot en los chats que necesite siguiendo la guía."
+)
 
 ERR_TIME_FORMAT = "Introduzca la hora en formato hh:mm."
 ERR_TIME_INVALID = "La hora indicada no es válida."

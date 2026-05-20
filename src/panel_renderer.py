@@ -286,6 +286,13 @@ class PanelRenderer:
             f"<b>{self.t.FIELD_WORK_HOURS}</b> {work}"
         )
 
+    def build_first_scenario_done_markup(self) -> dict:
+        return {
+            "inline_keyboard": [
+                [{"text": self.t.BTN_HOW_IT_WORKS, "callback_data": "menu:help"}],
+            ]
+        }
+
     def build_scenario_card_markup(self, scenario: dict) -> dict:
         enabled_label = self.t.SCENARIO_ENABLED if scenario["is_enabled"] else self.t.SCENARIO_DISABLED
         return {

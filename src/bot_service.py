@@ -293,6 +293,13 @@ class BotService:
         await self.storage.update_chat_state(user_id, current_view=view, **state_updates)
         await self._render_panel(chat_id, user_id)
 
+    async def _send_first_scenario_congrats(self, chat_id: int) -> None:
+        await self.telegram.send_message(
+            chat_id,
+            self.panel.t.FIRST_SCENARIO_DONE,
+            reply_markup=self.panel.build_first_scenario_done_markup(),
+        )
+
     async def _start_new_wizard(self, chat_id: int, user_id: int) -> None:
         user = await self.storage.get_user_by_id(user_id)
         self._sync_locale(user)
@@ -1363,6 +1370,7 @@ class BotService:
             await self._wizard_next(chat_id, user_id, "confirm")
             return
         if data.startswith("wiz:save:"):
+            is_first_scenario = bool(draft.get("_first_scenario"))
             try:
                 scenario_id = await self._save_draft(user_id, draft)
             except ValueError as exc:
@@ -1377,3 +1385,5 @@ class BotService:
                 draft_data={},
                 step_stack=[],
             )
+            if is_first_scenario:
+                await self._send_first_scenario_congrats(chat_id)
