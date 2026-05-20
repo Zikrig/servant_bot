@@ -1,8 +1,9 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 import asyncio
 import logging
 import re
+from contextvars import ContextVar
 from datetime import datetime, timedelta, timezone
 
 from config.i18n import (
@@ -18,6 +19,9 @@ from src.scenario_manager import ScenarioManager
 from src.storage import Storage
 from src.telegram_client import TelegramClient
 from src.telegram_text import message_to_html
+
+# Message id from the active callback — edit the message the user tapped, not a stale panel.
+_callback_panel_message_id: ContextVar[int | None] = ContextVar("_callback_panel_message_id", default=None)
 
 
 class BotService:
@@ -264,7 +268,7 @@ class BotService:
             text = self.panel.build_main_menu_text(count)
             markup = self.panel.build_main_menu_markup(count, single_scenario_id=single_id)
 
-        panel_message_id = state.get("panel_message_id")
+        panel_message_id = _callback_panel_message_id.get() or state.get("panel_message_id")
         if panel_message_id:
             try:
                 await self.telegram.edit_message_text(
@@ -274,6 +278,7 @@ class BotService:
                     reply_markup=markup,
                     parse_mode=parse_mode,
                 )
+                await self.storage.update_chat_state(user_id, panel_message_id=panel_message_id)
                 return
             except Exception as exc:  # noqa: BLE001
                 self.logger.warning(
@@ -287,7 +292,8 @@ class BotService:
                     pass
 
         sent = await self.telegram.send_message(chat_id, text, reply_markup=markup, parse_mode=parse_mode)
-        await self.storage.update_chat_state(user_id, panel_message_id=sent["message_id"])
+        new_id = sent["message_id"]
+        await self.storage.update_chat_state(user_id, panel_message_id=new_id)
 
     async def _show_view(self, chat_id: int, user_id: int, view: str, **state_updates: object) -> None:
         await self.storage.update_chat_state(user_id, current_view=view, **state_updates)
@@ -1092,13 +1098,36 @@ class BotService:
             return
         user = await self.storage.get_or_create_user(telegram_user_id)
         user_id = user["id"]
-        if self._user_needs_language_pick(user) and not data.startswith("set:lang:"):
+        callback_message_id = message.get("message_id")
+        token = (
+            _callback_panel_message_id.set(int(callback_message_id))
+            if callback_message_id is not None
+            else None
+        )
+        try:
+            if self._user_needs_language_pick(user) and not data.startswith("set:lang:"):
+                await self.telegram.answer_callback_query(callback_id)
+                await self._show_language_welcome(chat_id, user_id)
+                return
+            self._sync_locale(user)
+            t = self.panel.t
             await self.telegram.answer_callback_query(callback_id)
-            await self._show_language_welcome(chat_id, user_id)
-            return
-        self._sync_locale(user)
-        t = self.panel.t
-        await self.telegram.answer_callback_query(callback_id)
+            await self._handle_callback_data(chat_id, user_id, user, data, t)
+        finally:
+            if token is not None:
+                _callback_panel_message_id.reset(token)
+
+    async def _handle_callback_data(
+        self,
+        chat_id: int,
+        user_id: int,
+        user: dict,
+        data: str,
+        t: object,
+    ) -> None:
+        state = await self.storage.get_chat_state(user_id)
+        draft = dict(state.get("draft_data") or {})
+        mode = draft.get("_mode") or "new"
 
         if data == "menu:main":
             await self._show_view(chat_id, user_id, "main", selected_scenario_id=None)
