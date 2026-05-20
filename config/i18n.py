@@ -16,7 +16,7 @@ WELCOME_LANGUAGE_PROMPT = "👋\n\nВыберите язык · Choose language 
 
 # Whole-hour UTC offsets from UTC-12 through UTC+14 (27 zones).
 UTC_OFFSET_HOURS = tuple(range(-12, 15))
-DEFAULT_TIMEZONE_OFFSET_MINUTES = 180  # UTC+3, legacy default for unset users
+DEFAULT_TIMEZONE_OFFSET_MINUTES = 180  # UTC+3 if user has not chosen a time zone yet
 
 
 def format_utc_offset(hours: int) -> str:
