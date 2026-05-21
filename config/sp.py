@@ -64,7 +64,7 @@ BUY_PREMIUM_TITLE = "Comprar premium"
 BUY_PREMIUM_PAYMENT_NOTE = "Pago con Telegram Stars. El plazo se suma al premium actual."
 HELP_PREMIUM_TITLE = "⭐ Premium ⭐"
 HELP_PREMIUM_FIRST_REPLY = "La primera respuesta en el chat sigue siendo solo su texto."
-HELP_PREMIUM_BUY_NOTE = "Pulse «Comprar premium» abajo para suscribirse (Telegram Stars)."
+HELP_PREMIUM_BUY_NOTE = "Pulse «Comprar premium» abajo."
 PAY_1D = "1 día — 1 ⭐"
 PAY_14D = "2 semanas — 99 ⭐"
 PAY_30D = "1 mes — 149 ⭐"
@@ -240,7 +240,7 @@ HELP_MENU_BODY = (
     "Aquí encontrará artículos breves sobre la configuración del autorespondedor. "
     "Elija un tema abajo.\n\n"
     "Premium ofrece más escenarios y autorespuestas al mes, sin publicidad ni firma del bot en las respuestas. "
-    "Pulse «Comprar premium» abajo (pago con Telegram Stars)."
+    "Pulse «Comprar premium» abajo."
 )
 
 BTN_HELP_BASICS = "Conceptos básicos"

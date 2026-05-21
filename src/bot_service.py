@@ -348,15 +348,12 @@ class BotService:
             markup = self.panel.build_timezone_menu_markup(offset, back_callback=back_callback)
         elif current_view == "help":
             text = self.panel.build_help_menu_text()
-            markup = self.panel.build_help_menu_markup(show_buy_premium=not is_premium(user))
+            markup = self.panel.build_help_menu_markup(show_buy_premium=True)
         elif current_view.startswith("help_"):
             topic = current_view.removeprefix("help_")
             limits_config = await self.storage.get_limits_config()
             text = self.panel.build_help_article_text(topic, limits_config=limits_config)
-            markup = self.panel.build_help_article_markup(
-                topic,
-                show_buy_premium=not is_premium(user),
-            )
+            markup = self.panel.build_help_article_markup(topic, show_buy_premium=True)
             parse_mode = self.panel.panel_parse_mode(current_view)
         elif current_view == "auto_list":
             items = await self.storage.list_scenarios(user_id)

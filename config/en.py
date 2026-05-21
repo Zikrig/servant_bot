@@ -63,7 +63,7 @@ BUY_PREMIUM_TITLE = "Buy premium"
 BUY_PREMIUM_PAYMENT_NOTE = "Pay with Telegram Stars. Time stacks on your current premium."
 HELP_PREMIUM_TITLE = "⭐ Premium ⭐"
 HELP_PREMIUM_FIRST_REPLY = "The first reply in a chat is still only your text."
-HELP_PREMIUM_BUY_NOTE = "Tap «Buy premium» below to subscribe (Telegram Stars)."
+HELP_PREMIUM_BUY_NOTE = "Tap «Buy premium» below."
 PAY_1D = "1 day — 1 ⭐"
 PAY_14D = "2 weeks — 99 ⭐"
 PAY_30D = "1 month — 149 ⭐"
@@ -239,7 +239,7 @@ HELP_MENU_BODY = (
     "Short guides on setting up auto-replies are collected here. "
     "Pick a topic below.\n\n"
     "Premium gives you more scenarios and monthly auto-replies, with no ads or service signature in replies. "
-    "Tap «Buy premium» below to subscribe (Telegram Stars)."
+    "Tap «Buy premium» below to subscribe."
 )
 
 BTN_HELP_BASICS = "Basics"
