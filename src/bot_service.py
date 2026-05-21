@@ -217,7 +217,7 @@ class BotService:
             result["work_hours_label"] = t.PLACEHOLDER_DISABLED
         return result
 
-    async def _render_panel(self, chat_id: int, user_id: int) -> None:
+    async def _render_panel(self, chat_id: int, user_id: int, *, new_panel: bool = False) -> None:
         user = await self.storage.get_user_by_id(user_id)
         self._sync_locale(user)
         state = await self.storage.get_chat_state(user_id)
@@ -365,7 +365,7 @@ class BotService:
             text = self.panel.build_main_menu_text(count)
             markup = self.panel.build_main_menu_markup(count, single_scenario_id=single_id)
 
-        panel_message_id = _callback_panel_message_id.get() or state.get("panel_message_id")
+        panel_message_id = None if new_panel else (_callback_panel_message_id.get() or state.get("panel_message_id"))
         if panel_message_id:
             try:
                 await self.telegram.edit_message_text(
@@ -406,9 +406,17 @@ class BotService:
         new_id = sent["message_id"]
         await self.storage.update_chat_state(user_id, panel_message_id=new_id)
 
-    async def _show_view(self, chat_id: int, user_id: int, view: str, **state_updates: object) -> None:
+    async def _show_view(
+        self,
+        chat_id: int,
+        user_id: int,
+        view: str,
+        *,
+        new_panel: bool = False,
+        **state_updates: object,
+    ) -> None:
         await self.storage.update_chat_state(user_id, current_view=view, **state_updates)
-        await self._render_panel(chat_id, user_id)
+        await self._render_panel(chat_id, user_id, new_panel=new_panel)
 
     async def _send_first_scenario_congrats(self, chat_id: int) -> None:
         await self.telegram.send_message(
@@ -993,6 +1001,7 @@ class BotService:
             chat_id,
             user_id,
             "admin_menu",
+            new_panel=True,
             pending_field=None,
             active_submenu=None,
         )
@@ -1100,11 +1109,12 @@ class BotService:
     def _user_needs_language_pick(self, user: dict) -> bool:
         return user.get("language") is None
 
-    async def _show_language_welcome(self, chat_id: int, user_id: int) -> None:
+    async def _show_language_welcome(self, chat_id: int, user_id: int, *, new_panel: bool = False) -> None:
         await self._show_view(
             chat_id,
             user_id,
             "welcome_language",
+            new_panel=new_panel,
             pending_field=None,
             draft_data={},
             step_stack=[],
@@ -1122,6 +1132,7 @@ class BotService:
                 chat_id,
                 user["id"],
                 "main",
+                new_panel=True,
                 pending_field=None,
                 draft_data={},
                 step_stack=[],
@@ -1130,13 +1141,14 @@ class BotService:
             return
         user = await self.storage.get_or_create_user(telegram_user_id)
         if self._user_needs_language_pick(user):
-            await self._show_language_welcome(chat_id, user["id"])
+            await self._show_language_welcome(chat_id, user["id"], new_panel=True)
             return
         self._sync_locale(user)
         await self._show_view(
             chat_id,
             user["id"],
             "main",
+            new_panel=True,
             pending_field=None,
             draft_data={},
             step_stack=[],
