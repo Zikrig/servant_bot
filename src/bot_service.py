@@ -21,6 +21,7 @@ from src.ads import compose_outgoing_reply
 from src.ads_admin import normalize_ad_target_sends
 from src.subscription import (
     DEFAULT_LIMITS,
+    DEFAULT_PRICES,
     PRODUCTS_BY_ID,
     extend_premium_end,
     invoice_payload,
@@ -28,6 +29,7 @@ from src.subscription import (
     month_key_for_user,
     parse_invoice_payload,
     parse_premium_end,
+    stars_for_product,
     tier_limits,
 )
 from src.telegram_client import TelegramApiError, TelegramClient
@@ -258,6 +260,14 @@ class BotService:
             key = state.get("active_submenu") or ""
             text = self.panel.build_admin_limit_edit_text(key)
             markup = self.panel.build_admin_limit_edit_markup()
+        elif current_view == "admin_prices":
+            prices_config = await self.storage.get_prices_config()
+            text = self.panel.build_admin_prices_text(prices_config)
+            markup = self.panel.build_admin_prices_markup(prices_config)
+        elif current_view == "admin_price_edit":
+            key = state.get("active_submenu") or ""
+            text = self.panel.build_admin_price_edit_text(key)
+            markup = self.panel.build_admin_price_edit_markup()
         elif current_view == "admin_ads":
             ads = await self.storage.list_ads()
             text = self.panel.build_admin_ads_text(ads)
@@ -281,8 +291,9 @@ class BotService:
             markup = self.panel.build_account_markup()
         elif current_view == "buy_premium":
             limits_config = await self.storage.get_limits_config()
+            prices_config = await self.storage.get_prices_config()
             text = self.panel.build_buy_premium_text(limits_config=limits_config)
-            markup = self.panel.build_buy_premium_markup()
+            markup = self.panel.build_buy_premium_markup(prices_config=prices_config)
             parse_mode = "HTML"
         elif current_view == "purchases":
             page = int(state.get("active_submenu") or "0")
@@ -468,13 +479,17 @@ class BotService:
         product = PRODUCTS_BY_ID.get(product_id)
         if not product:
             return
+        prices_config = await self.storage.get_prices_config()
+        stars = stars_for_product(product_id, prices_config)
+        if stars is None:
+            return
         title, description = self.panel.invoice_texts_for_product(product_id)
         await self.telegram.send_invoice(
             chat_id,
             title=title,
             description=description,
             payload=invoice_payload(product_id),
-            stars=product.stars,
+            stars=stars,
         )
 
     async def handle_pre_checkout_query(self, pre_checkout_query: dict) -> None:
@@ -493,7 +508,9 @@ class BotService:
         error_message = t.ERR_PAYMENT_INVALID
         if product_id and telegram_user_id:
             product = PRODUCTS_BY_ID.get(product_id)
-            if product and total_amount == product.stars:
+            prices_config = await self.storage.get_prices_config()
+            expected_stars = stars_for_product(product_id, prices_config) if product else None
+            if product and expected_stars is not None and total_amount == expected_stars:
                 ok = True
             elif product:
                 error_message = t.ERR_PAYMENT_AMOUNT
@@ -1029,6 +1046,31 @@ class BotService:
                 return True
             ad_draft["target_sends"] = target
             await self._show_admin_ad_edit(chat_id, user_id, ad_draft, pending_field=None)
+            return True
+        if field.startswith("admin_price:"):
+            key = field.removeprefix("admin_price:")
+            if key not in DEFAULT_PRICES:
+                return False
+            try:
+                value = int(text.strip())
+                if value < 1:
+                    raise ValueError
+            except ValueError:
+                await self.telegram.send_message(chat_id, self.panel.t.ADM_PRICE_INVALID)
+                return True
+            await self.storage.set_price_setting(key, value)
+            await self._show_view(
+                chat_id,
+                user_id,
+                "admin_prices",
+                pending_field=None,
+                active_submenu=None,
+            )
+            label = self.panel._admin_price_label(key)
+            await self.telegram.send_message(
+                chat_id,
+                self.panel.t.ADM_PRICE_SAVED.format(label=label, value=value),
+            )
             return True
         if not field.startswith("admin_limit:"):
             return False
@@ -1600,6 +1642,25 @@ class BotService:
                 user_id,
                 "admin_limit_edit",
                 pending_field=f"admin_limit:{key}",
+                active_submenu=key,
+            )
+            return
+        if data == "adm:prices":
+            if not self._is_admin(int(user.get("telegram_user_id", 0))):
+                return
+            await self._show_view(chat_id, user_id, "admin_prices", pending_field=None)
+            return
+        if data.startswith("adm:price:"):
+            if not self._is_admin(int(user.get("telegram_user_id", 0))):
+                return
+            key = data.removeprefix("adm:price:")
+            if key not in DEFAULT_PRICES:
+                return
+            await self._show_view(
+                chat_id,
+                user_id,
+                "admin_price_edit",
+                pending_field=f"admin_price:{key}",
                 active_submenu=key,
             )
             return

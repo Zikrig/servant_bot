@@ -20,13 +20,36 @@ from config.premium_copy import (
 )
 from src.ads import AD_LANGUAGES
 from src.ads_admin import format_ad_target_label
-from src.subscription import LIMIT_SETTING_KEYS, PREMIUM_PRODUCTS, is_premium, parse_premium_end
+from src.subscription import (
+    LIMIT_SETTING_KEYS,
+    PREMIUM_PRODUCTS,
+    PRICE_SETTING_KEYS,
+    is_premium,
+    parse_premium_end,
+    premium_products,
+)
 
 ADMIN_LIMIT_LABEL_ATTRS: dict[str, str] = {
     "basic_max_scenarios": "ADM_LIMIT_LABEL_BASIC_SCENARIOS",
     "basic_max_replies_per_month": "ADM_LIMIT_LABEL_BASIC_REPLIES",
     "premium_max_scenarios": "ADM_LIMIT_LABEL_PREMIUM_SCENARIOS",
     "premium_max_replies_per_month": "ADM_LIMIT_LABEL_PREMIUM_REPLIES",
+}
+
+ADMIN_PRICE_LABEL_ATTRS: dict[str, str] = {
+    "price_1d": "ADM_PRICE_LABEL_1D",
+    "price_14d": "ADM_PRICE_LABEL_14D",
+    "price_30d": "ADM_PRICE_LABEL_30D",
+    "price_90d": "ADM_PRICE_LABEL_90D",
+    "price_365d": "ADM_PRICE_LABEL_365D",
+}
+
+PRODUCT_PAY_LABEL_ATTRS: dict[str, str] = {
+    "1d": "PAY_LABEL_1D",
+    "14d": "PAY_LABEL_14D",
+    "30d": "PAY_LABEL_30D",
+    "90d": "PAY_LABEL_90D",
+    "365d": "PAY_LABEL_365D",
 }
 
 
@@ -200,6 +223,7 @@ class PanelRenderer:
             "inline_keyboard": [
                 [{"text": self.t.BTN_ADM_LANGUAGE_LINKS, "callback_data": "adm:links"}],
                 [{"text": self.t.BTN_ADM_LIMITS, "callback_data": "adm:limits"}],
+                [{"text": self.t.BTN_ADM_PRICES, "callback_data": "adm:prices"}],
                 [{"text": self.t.BTN_ADM_ADS, "callback_data": "adm:ads"}],
             ]
         }
@@ -342,6 +366,46 @@ class PanelRenderer:
             ]
         }
 
+    def _admin_price_label(self, key: str) -> str:
+        attr = ADMIN_PRICE_LABEL_ATTRS.get(key, key)
+        return getattr(self.t, attr, key)
+
+    def build_admin_prices_text(self, prices_config: dict[str, int]) -> str:
+        lines = [self.t.ADM_PRICES_TITLE, ""]
+        for key in PRICE_SETTING_KEYS:
+            lines.append(f"{self._admin_price_label(key)}: {prices_config[key]} ⭐")
+        return "\n".join(lines)
+
+    def build_admin_prices_markup(self, prices_config: dict[str, int]) -> dict:
+        rows: list[list[dict]] = []
+        for key in PRICE_SETTING_KEYS:
+            label = self._admin_price_label(key)
+            rows.append(
+                [
+                    {
+                        "text": f"{label}: {prices_config[key]} ⭐",
+                        "callback_data": f"adm:price:{key}",
+                    }
+                ]
+            )
+        rows.append([{"text": self.t.BTN_BACK, "callback_data": "adm:menu"}])
+        return {"inline_keyboard": rows}
+
+    def build_admin_price_edit_text(self, key: str) -> str:
+        return self.t.ADM_PRICE_EDIT_PROMPT.format(label=self._admin_price_label(key))
+
+    def build_admin_price_edit_markup(self) -> dict:
+        return {
+            "inline_keyboard": [
+                [{"text": self.t.BTN_BACK, "callback_data": "adm:prices"}],
+            ]
+        }
+
+    def _pay_button_label(self, product_id: str, stars: int) -> str:
+        attr = PRODUCT_PAY_LABEL_ATTRS.get(product_id, product_id)
+        duration = getattr(self.t, attr, product_id)
+        return f"{duration} — {stars} ⭐"
+
     def build_account_text(self, user: dict, *, used: int, limit: int) -> str:
         premium_end = parse_premium_end(user.get("premium_end"))
         if is_premium(user):
@@ -363,15 +427,17 @@ class PanelRenderer:
     def build_buy_premium_text(self, *, limits_config: dict[str, int]) -> str:
         return format_buy_premium_html(self.t, limits_config=limits_config)
 
-    def build_buy_premium_markup(self) -> dict:
-        pay_labels = {
-            "1d": self.t.PAY_1D,
-            "14d": self.t.PAY_14D,
-            "30d": self.t.PAY_30D,
-            "90d": self.t.PAY_90D,
-            "365d": self.t.PAY_365D,
-        }
-        rows = [[{"text": pay_labels[p.product_id], "callback_data": f"pay:{p.product_id}"}] for p in PREMIUM_PRODUCTS]
+    def build_buy_premium_markup(self, *, prices_config: dict[str, int]) -> dict:
+        products = premium_products(prices_config)
+        rows = [
+            [
+                {
+                    "text": self._pay_button_label(p.product_id, p.stars),
+                    "callback_data": f"pay:{p.product_id}",
+                }
+            ]
+            for p in products
+        ]
         rows.append([{"text": self.t.BTN_BACK, "callback_data": "menu:account"}])
         return {"inline_keyboard": rows}
 

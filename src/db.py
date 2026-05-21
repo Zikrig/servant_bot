@@ -228,6 +228,11 @@ async def init_db(db_path: str) -> None:
             ("basic_max_replies_per_month", "40"),
             ("premium_max_scenarios", "10"),
             ("premium_max_replies_per_month", "1000"),
+            ("price_1d", "1"),
+            ("price_14d", "99"),
+            ("price_30d", "149"),
+            ("price_90d", "299"),
+            ("price_365d", "999"),
         ):
             await conn.execute(
                 "INSERT OR IGNORE INTO app_settings (key, value) VALUES (?, ?)",

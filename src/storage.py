@@ -9,7 +9,7 @@ import aiosqlite
 from config.i18n import normalize_locale
 
 from src.ads import AD_LANGUAGES, normalize_ad_languages
-from src.subscription import DEFAULT_LIMITS, DEFAULT_PREMIUM_END
+from src.subscription import DEFAULT_LIMITS, DEFAULT_PREMIUM_END, DEFAULT_PRICES, PRICE_SETTING_KEYS
 
 
 _MISSING = object()
@@ -224,6 +224,35 @@ class Storage:
     async def set_limit_setting(self, key: str, value: int) -> None:
         if key not in DEFAULT_LIMITS:
             raise ValueError(f"Unknown limit key: {key}")
+        async with aiosqlite.connect(self.db_path) as conn:
+            await conn.execute(
+                """
+                INSERT INTO app_settings (key, value) VALUES (?, ?)
+                ON CONFLICT(key) DO UPDATE SET value = excluded.value
+                """,
+                (key, str(int(value))),
+            )
+            await conn.commit()
+
+    async def get_prices_config(self) -> dict[str, int]:
+        async with aiosqlite.connect(self.db_path) as conn:
+            conn.row_factory = aiosqlite.Row
+            rows = await self._fetchall(conn, "SELECT key, value FROM app_settings")
+            config = dict(DEFAULT_PRICES)
+            for row in rows:
+                key = row["key"]
+                if key in config:
+                    try:
+                        config[key] = int(row["value"])
+                    except (TypeError, ValueError):
+                        pass
+            return config
+
+    async def set_price_setting(self, key: str, value: int) -> None:
+        if key not in DEFAULT_PRICES:
+            raise ValueError(f"Unknown price key: {key}")
+        if int(value) < 1:
+            raise ValueError("Price must be at least 1 Star")
         async with aiosqlite.connect(self.db_path) as conn:
             await conn.execute(
                 """
