@@ -17,8 +17,9 @@ from config.i18n import (
 class PanelRenderer:
     DEFAULT_STEEL_PAUSE_MINUTES = 3
 
-    def __init__(self) -> None:
+    def __init__(self, *, support_email: str = "") -> None:
         self.t = load_locale(DEFAULT_LOCALE)
+        self.support_email = support_email.strip()
 
     def set_locale(self, locale: str) -> None:
         self.t = load_locale(locale)
@@ -159,7 +160,22 @@ class PanelRenderer:
             "inline_keyboard": [
                 [{"text": self.t.BTN_SETTINGS_LANGUAGE, "callback_data": "menu:language"}],
                 [{"text": self.t.BTN_SETTINGS_TIMEZONE, "callback_data": "menu:timezone"}],
+                [{"text": self.t.BTN_SETTINGS_ABOUT, "callback_data": "menu:about"}],
                 [{"text": self.t.BTN_BACK, "callback_data": "menu:main"}],
+            ]
+        }
+
+    def _support_email_display(self) -> str:
+        return self.support_email or self.t.ABOUT_EMAIL_NOT_SET
+
+    def build_about_text(self) -> str:
+        email = self._support_email_display()
+        return f"{self.t.ABOUT_TITLE}\n\n{self.t.ABOUT_BODY.format(email=email)}"
+
+    def build_about_markup(self) -> dict:
+        return {
+            "inline_keyboard": [
+                [{"text": self.t.BTN_BACK, "callback_data": "menu:settings"}],
             ]
         }
 

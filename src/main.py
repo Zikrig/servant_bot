@@ -41,7 +41,7 @@ scenarios = ScenarioManager(
         max_reply_len=settings.max_scenario_reply_len,
     ),
 )
-panel = PanelRenderer()
+panel = PanelRenderer(support_email=settings.support_email)
 bot = BotService(
     storage=storage,
     scenarios=scenarios,

@@ -55,6 +55,14 @@ SETTINGS_MENU_TITLE = "Настройки"
 SETTINGS_MENU_BODY = "Выберите раздел:"
 BTN_SETTINGS_LANGUAGE = "🌐 Язык"
 BTN_SETTINGS_TIMEZONE = "🕐 Часовой пояс"
+BTN_SETTINGS_ABOUT = "ℹ️ О боте"
+
+ABOUT_TITLE = "О боте"
+ABOUT_BODY = (
+    "Этот бот — личный проект для автоответов в чатах Telegram Business.\n\n"
+    "По любым вопросам обращайтесь: {email}"
+)
+ABOUT_EMAIL_NOT_SET = "не указана"
 
 TIMEZONE_NOT_SET = "не указан"
 TIMEZONE_MENU_BODY = "Текущий часовой пояс: {current}\n\nВыберите смещение от UTC:"

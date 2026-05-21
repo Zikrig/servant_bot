@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     max_scenario_reply_len: int = Field(default=4000, alias="MAX_SCENARIO_REPLY_LEN")
     scheduler_poll_seconds: int = Field(default=15, alias="SCHEDULER_POLL_SECONDS")
     admin_telegram_ids: str = Field(default="", alias="ADMIN_TELEGRAM_IDS")
+    support_email: str = Field(default="", alias="SUPPORT_EMAIL")
 
 
 settings = Settings()

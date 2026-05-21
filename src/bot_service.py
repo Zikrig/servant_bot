@@ -1,4 +1,4 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
 import asyncio
 import logging
@@ -218,6 +218,9 @@ class BotService:
         elif current_view == "settings":
             text = self.panel.build_settings_menu_text()
             markup = self.panel.build_settings_menu_markup()
+        elif current_view == "about":
+            text = self.panel.build_about_text()
+            markup = self.panel.build_about_markup()
         elif current_view == "language":
             text = self.panel.build_language_menu_text(stored_language)
             markup = self.panel.build_language_menu_markup(stored_language)
@@ -1140,6 +1143,9 @@ class BotService:
             return
         if data == "menu:settings":
             await self._show_view(chat_id, user_id, "settings")
+            return
+        if data == "menu:about":
+            await self._show_view(chat_id, user_id, "about")
             return
         if data == "menu:language":
             await self._show_view(chat_id, user_id, "language")
