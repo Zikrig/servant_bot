@@ -264,7 +264,7 @@ HELP_SETUP = (
     "<b>Cómo configurar el bot</b>\n\n"
     "Para configurar el bot, siga estos pasos:\n\n"
     "1. Abra Ajustes → Mi cuenta → Automatización de chats.\n"
-    "2. Elija el bot <b>@answering_robot</b>.\n"
+    "2. Elija el bot <b>@chibi_answering_bot</b>.\n"
     "3. Indique en qué conversaciones debe actuar: todas, concretas o todas excepto algunas.\n"
     "4. Vaya abajo a la sección de permisos.\n"
     "5. Pulse en gestión de mensajes y compruebe que todas las casillas estén marcadas. "

@@ -262,7 +262,7 @@ HELP_SETUP = (
     "<b>How to set up the bot</b>\n\n"
     "To set up the bot, follow these steps:\n\n"
     "1. Open Settings → My Account → Chat automation.\n"
-    "2. Select the bot <b>@answering_robot</b>.\n"
+    "2. Select the bot <b>@chibi_answering_bot</b>.\n"
     "3. Choose which chats it should act in: all, specific ones, or all except some.\n"
     "4. Go to the permissions section at the bottom.\n"
     "5. Tap message management and make sure all checkboxes are enabled. "
