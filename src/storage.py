@@ -197,6 +197,16 @@ class Storage:
             )
             return [dict(row) for row in rows]
 
+    async def get_premium_purchase(self, user_id: int, purchase_id: int) -> dict | None:
+        async with aiosqlite.connect(self.db_path) as conn:
+            conn.row_factory = aiosqlite.Row
+            row = await self._fetchone(
+                conn,
+                "SELECT * FROM premium_purchases WHERE id = ? AND user_id = ?",
+                (purchase_id, user_id),
+            )
+            return dict(row) if row else None
+
     async def get_limits_config(self) -> dict[str, int]:
         async with aiosqlite.connect(self.db_path) as conn:
             conn.row_factory = aiosqlite.Row
@@ -808,15 +818,27 @@ class Storage:
             row = await self._fetchone(conn, "SELECT * FROM ads WHERE id = ?", (ad_id,))
             return self._ad_from_row(row)
 
-    async def create_ad(self, *, body_text: str, target_sends: int, languages: list[str]) -> int:
+    async def create_ad(
+        self,
+        *,
+        body_text: str,
+        target_sends: int,
+        languages: list[str],
+        is_active: bool = True,
+    ) -> int:
         langs = normalize_ad_languages(languages)
         async with aiosqlite.connect(self.db_path) as conn:
             cur = await conn.execute(
                 """
-                INSERT INTO ads (body_text, target_sends, languages)
-                VALUES (?, ?, ?)
+                INSERT INTO ads (body_text, target_sends, languages, is_active)
+                VALUES (?, ?, ?, ?)
                 """,
-                (body_text.strip(), int(target_sends), json.dumps(langs, ensure_ascii=False)),
+                (
+                    body_text.strip(),
+                    int(target_sends),
+                    json.dumps(langs, ensure_ascii=False),
+                    int(is_active),
+                ),
             )
             await conn.commit()
             return int(cur.lastrowid)
@@ -877,7 +899,8 @@ class Storage:
                 conn,
                 """
                 SELECT * FROM ads
-                WHERE is_active = 1 AND sent_count < target_sends
+                WHERE is_active = 1
+                  AND (target_sends <= 0 OR sent_count < target_sends)
                 """,
             )
         candidates = []
@@ -895,7 +918,7 @@ class Storage:
                 """
                 UPDATE ads
                 SET sent_count = sent_count + 1, updated_at = CURRENT_TIMESTAMP
-                WHERE id = ? AND sent_count < target_sends
+                WHERE id = ? AND (target_sends <= 0 OR sent_count < target_sends)
                 """,
                 (ad_id,),
             )

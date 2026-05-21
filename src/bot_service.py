@@ -18,6 +18,7 @@ from src.panel_renderer import PanelRenderer
 from src.scenario_manager import ScenarioManager
 from src.storage import Storage
 from src.ads import compose_outgoing_reply
+from src.ads_admin import normalize_ad_target_sends
 from src.subscription import (
     DEFAULT_LIMITS,
     PRODUCTS_BY_ID,
@@ -287,8 +288,18 @@ class BotService:
             page = int(state.get("active_submenu") or "0")
             purchases = await self.storage.list_premium_purchases(user_id, page=page)
             total = await self.storage.count_premium_purchases(user_id)
-            text = self.panel.build_purchases_text(purchases)
-            markup = self.panel.build_purchases_markup(page=page, total_count=total)
+            text = self.panel.build_purchases_text(purchases, page=page, total_count=total)
+            markup = self.panel.build_purchases_markup(purchases, page=page, total_count=total)
+        elif current_view == "purchase_detail":
+            list_page = int(state.get("active_submenu") or "0")
+            purchase_id = int((state.get("draft_data") or {}).get("purchase_id") or 0)
+            purchase = await self.storage.get_premium_purchase(user_id, purchase_id)
+            if purchase:
+                text = self.panel.build_purchase_detail_text(purchase)
+                markup = self.panel.build_purchase_detail_markup(list_page=list_page)
+            else:
+                text = self.panel.build_purchases_text([], page=list_page, total_count=0)
+                markup = self.panel.build_purchases_markup([], page=list_page, total_count=0)
         elif current_view == "language":
             text = self.panel.build_language_menu_text(stored_language)
             markup = self.panel.build_language_menu_markup(stored_language)
@@ -1012,9 +1023,7 @@ class BotService:
         if field == "admin_ad:target":
             ad_draft = self._admin_ad_draft(state)
             try:
-                target = int(text.strip())
-                if target <= 0:
-                    raise ValueError
+                target = normalize_ad_target_sends(int(text.strip()))
             except ValueError:
                 await self.telegram.send_message(chat_id, self.panel.t.ADM_AD_INVALID_TARGET)
                 return True
@@ -1483,7 +1492,35 @@ class BotService:
             return
         if data.startswith("menu:purchases:"):
             page = int(data.rsplit(":", 1)[-1])
-            await self._show_view(chat_id, user_id, "purchases", active_submenu=str(max(0, page)))
+            await self._show_view(
+                chat_id,
+                user_id,
+                "purchases",
+                active_submenu=str(max(0, page)),
+                draft_data={},
+            )
+            return
+        if data.startswith("purchase:view:"):
+            purchase_id = int(data.rsplit(":", 1)[-1])
+            state = await self.storage.get_chat_state(user_id)
+            list_page = int(state.get("active_submenu") or "0")
+            purchase = await self.storage.get_premium_purchase(user_id, purchase_id)
+            if not purchase:
+                await self._show_view(
+                    chat_id,
+                    user_id,
+                    "purchases",
+                    active_submenu=str(list_page),
+                    draft_data={},
+                )
+                return
+            await self._show_view(
+                chat_id,
+                user_id,
+                "purchase_detail",
+                active_submenu=str(list_page),
+                draft_data={"purchase_id": purchase_id},
+            )
             return
         if data.startswith("pay:"):
             product_id = data.rsplit(":", 1)[-1]
@@ -1577,7 +1614,13 @@ class BotService:
             await self._show_admin_ad_edit(
                 chat_id,
                 user_id,
-                {"body_text": "", "target_sends": 0, "languages": []},
+                {
+                    "body_text": "",
+                    "target_sends": 0,
+                    "sent_count": 0,
+                    "languages": [],
+                    "is_active": True,
+                },
             )
             return
         if data.startswith("adm:ad:edit:"):
@@ -1594,9 +1637,18 @@ class BotService:
                     "id": ad["id"],
                     "body_text": ad["body_text"],
                     "target_sends": ad["target_sends"],
+                    "sent_count": ad.get("sent_count", 0),
                     "languages": list(ad["languages"]),
+                    "is_active": ad.get("is_active", True),
                 },
             )
+            return
+        if data == "adm:ad:toggle":
+            if not self._is_admin(int(user.get("telegram_user_id", 0))):
+                return
+            ad_draft = self._admin_ad_draft(await self.storage.get_chat_state(user_id))
+            ad_draft["is_active"] = not bool(ad_draft.get("is_active", True))
+            await self._show_admin_ad_edit(chat_id, user_id, ad_draft)
             return
         if data == "adm:ad:field:text":
             if not self._is_admin(int(user.get("telegram_user_id", 0))):
@@ -1634,25 +1686,22 @@ class BotService:
             if not ad_draft.get("languages"):
                 await self.telegram.send_message(chat_id, self.panel.t.ADM_AD_NEED_LANG)
                 return
-            try:
-                target = int(ad_draft.get("target_sends") or 0)
-                if target <= 0:
-                    raise ValueError
-            except ValueError:
-                await self.telegram.send_message(chat_id, self.panel.t.ADM_AD_INVALID_TARGET)
-                return
+            target = normalize_ad_target_sends(int(ad_draft.get("target_sends") or 0))
+            is_active = bool(ad_draft.get("is_active", True))
             if ad_draft.get("id"):
                 await self.storage.update_ad(
                     int(ad_draft["id"]),
                     body_text=ad_draft["body_text"],
                     target_sends=target,
                     languages=ad_draft["languages"],
+                    is_active=is_active,
                 )
             else:
                 await self.storage.create_ad(
                     body_text=ad_draft["body_text"],
                     target_sends=target,
                     languages=ad_draft["languages"],
+                    is_active=is_active,
                 )
             await self.telegram.send_message(chat_id, self.panel.t.ADM_AD_SAVED)
             await self._show_view(chat_id, user_id, "admin_ads", pending_field=None, draft_data={})

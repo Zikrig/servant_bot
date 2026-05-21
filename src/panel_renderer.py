@@ -19,6 +19,7 @@ from config.premium_copy import (
     format_premium_promo_html,
 )
 from src.ads import AD_LANGUAGES
+from src.ads_admin import format_ad_target_label
 from src.subscription import LIMIT_SETTING_KEYS, PREMIUM_PRODUCTS, is_premium, parse_premium_end
 
 ADMIN_LIMIT_LABEL_ATTRS: dict[str, str] = {
@@ -212,6 +213,15 @@ class PanelRenderer:
             return one_line
         return one_line[: max_len - 1] + "…"
 
+    def _format_ad_target(self, target_sends: int) -> str:
+        return format_ad_target_label(target_sends, unlimited_label=self.t.ADM_AD_TARGET_UNLIMITED)
+
+    def _format_ad_sent_progress(self, sent_count: int, target_sends: int) -> str:
+        return f"{int(sent_count)}/{self._format_ad_target(target_sends)}"
+
+    def _format_ad_active(self, is_active: bool) -> str:
+        return self.t.ADM_AD_ACTIVE_ON if is_active else self.t.ADM_AD_ACTIVE_OFF
+
     def build_admin_ads_text(self, ads: list[dict]) -> str:
         lines = [self.t.ADM_ADS_TITLE, ""]
         if not ads:
@@ -222,7 +232,7 @@ class PanelRenderer:
                     self.t.ADM_AD_LINE.format(
                         id=ad["id"],
                         sent=ad["sent_count"],
-                        target=ad["target_sends"],
+                        target=self._format_ad_target(ad["target_sends"]),
                         langs=self._ad_lang_flags(ad["languages"]),
                         preview=self._ad_preview(ad["body_text"]),
                     )
@@ -232,10 +242,11 @@ class PanelRenderer:
     def build_admin_ads_markup(self, ads: list[dict]) -> dict:
         rows: list[list[dict]] = []
         for ad in ads:
+            active = "🟢" if ad.get("is_active") else "🔴"
             rows.append(
                 [
                     {
-                        "text": f"#{ad['id']} {ad['sent_count']}/{ad['target_sends']}",
+                        "text": f"{active} #{ad['id']} {ad['sent_count']}/{self._format_ad_target(ad['target_sends'])}",
                         "callback_data": f"adm:ad:edit:{ad['id']}",
                     }
                 ]
@@ -248,10 +259,18 @@ class PanelRenderer:
         ad_id = draft.get("id")
         title = self.t.ADM_AD_EDIT_TITLE.format(id=ad_id) if ad_id else self.t.BTN_ADM_AD_ADD
         preview = self._ad_preview(draft.get("body_text") or self.t.PLACEHOLDER_NOT_SET, max_len=120)
+        target_raw = draft.get("target_sends")
+        sent_count = int(draft.get("sent_count") or 0)
+        if target_raw is None:
+            progress = "—"
+        else:
+            progress = self._format_ad_sent_progress(sent_count, int(target_raw))
+        is_active = draft.get("is_active", True)
         return (
             f"{title}\n\n"
             f"{self.t.ADM_AD_FIELD_TEXT.format(preview=preview)}\n"
-            f"{self.t.ADM_AD_FIELD_TARGET.format(target=draft.get('target_sends') or '—')}\n\n"
+            f"{self.t.ADM_AD_FIELD_SENT.format(progress=progress)}\n"
+            f"{self.t.ADM_AD_FIELD_ACTIVE.format(status=self._format_ad_active(bool(is_active)))}\n\n"
             f"{self.t.ADM_AD_FIELD_LANGS}"
         )
 
@@ -273,10 +292,12 @@ class PanelRenderer:
     def build_admin_ad_edit_markup(self, draft: dict) -> dict:
         selected = set(draft.get("languages") or [])
         rows = self.build_admin_ad_lang_rows(selected)
+        active_marker = "🟢" if draft.get("is_active", True) else "🔴"
         rows.extend(
             [
                 [{"text": self.t.BTN_ADM_AD_EDIT_TEXT, "callback_data": "adm:ad:field:text"}],
                 [{"text": self.t.BTN_ADM_AD_EDIT_TARGET, "callback_data": "adm:ad:field:target"}],
+                [{"text": f"{active_marker} {self.t.BTN_ADM_AD_TOGGLE}", "callback_data": "adm:ad:toggle"}],
                 [{"text": self.t.BTN_ADM_AD_SAVE, "callback_data": "adm:ad:save"}],
             ]
         )
@@ -360,18 +381,30 @@ class PanelRenderer:
         description = getattr(self.t, f"INVOICE_{suffix}_DESC", self.t.BUY_PREMIUM_PAYMENT_NOTE)
         return title, description
 
-    def build_purchases_text(self, purchases: list[dict]) -> str:
-        lines = [self.t.PURCHASES_TITLE, ""]
-        if not purchases:
-            lines.append(self.t.PURCHASES_EMPTY)
-        else:
-            for row in purchases:
-                date_label = self._format_display_date(row.get("purchased_at", ""))
-                lines.append(self.t.PURCHASE_LINE.format(date=date_label, stars=row.get("stars_amount", 0)))
-        return "\n".join(lines)
+    def build_purchases_text(self, purchases: list[dict], *, page: int, total_count: int, page_size: int = 10) -> str:
+        if not total_count:
+            return f"{self.t.PURCHASES_TITLE}\n\n{self.t.PURCHASES_EMPTY}"
+        max_page = max(0, (total_count - 1) // page_size)
+        page_line = self.t.PURCHASES_PAGE.format(
+            total=total_count,
+            page=page + 1,
+            pages=max_page + 1,
+        )
+        return f"{self.t.PURCHASES_TITLE}\n\n{page_line}\n\n{self.t.PURCHASES_HINT}"
 
-    def build_purchases_markup(self, *, page: int, total_count: int, page_size: int = 10) -> dict:
+    def build_purchases_markup(
+        self,
+        purchases: list[dict],
+        *,
+        page: int,
+        total_count: int,
+        page_size: int = 10,
+    ) -> dict:
         rows: list[list[dict]] = []
+        for row in purchases:
+            date_label = self._format_display_date(row.get("purchased_at", ""))
+            label = self.t.PURCHASE_BTN.format(date=date_label, stars=row.get("stars_amount", 0))
+            rows.append([{"text": label, "callback_data": f"purchase:view:{row['id']}"}])
         max_page = max(0, (total_count - 1) // page_size) if total_count else 0
         nav: list[dict] = []
         if page > 0:
@@ -382,6 +415,23 @@ class PanelRenderer:
             rows.append(nav)
         rows.append([{"text": self.t.BTN_BACK, "callback_data": "menu:account"}])
         return {"inline_keyboard": rows}
+
+    def build_purchase_detail_text(self, purchase: dict) -> str:
+        date_label = self._format_display_date(purchase.get("purchased_at", ""))
+        premium_end = self._format_display_date(purchase.get("premium_end_after", ""))
+        return self.t.PURCHASE_DETAIL.format(
+            date=date_label,
+            stars=purchase.get("stars_amount", 0),
+            days=purchase.get("days_added", 0),
+            premium_end=premium_end,
+        )
+
+    def build_purchase_detail_markup(self, *, list_page: int) -> dict:
+        return {
+            "inline_keyboard": [
+                [{"text": self.t.BTN_BACK, "callback_data": f"menu:purchases:{list_page}"}],
+            ]
+        }
 
     def build_welcome_language_text(self) -> str:
         return WELCOME_LANGUAGE_PROMPT
