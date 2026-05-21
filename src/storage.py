@@ -7,7 +7,7 @@ import aiosqlite
 
 from config.i18n import normalize_locale
 
-from src.subscription import DEFAULT_PREMIUM_END
+from src.subscription import DEFAULT_LIMITS, DEFAULT_PREMIUM_END
 
 
 _MISSING = object()
@@ -194,6 +194,33 @@ class Storage:
                 (user_id, page_size, offset),
             )
             return [dict(row) for row in rows]
+
+    async def get_limits_config(self) -> dict[str, int]:
+        async with aiosqlite.connect(self.db_path) as conn:
+            conn.row_factory = aiosqlite.Row
+            rows = await self._fetchall(conn, "SELECT key, value FROM app_settings")
+            config = dict(DEFAULT_LIMITS)
+            for row in rows:
+                key = row["key"]
+                if key in config:
+                    try:
+                        config[key] = int(row["value"])
+                    except (TypeError, ValueError):
+                        pass
+            return config
+
+    async def set_limit_setting(self, key: str, value: int) -> None:
+        if key not in DEFAULT_LIMITS:
+            raise ValueError(f"Unknown limit key: {key}")
+        async with aiosqlite.connect(self.db_path) as conn:
+            await conn.execute(
+                """
+                INSERT INTO app_settings (key, value) VALUES (?, ?)
+                ON CONFLICT(key) DO UPDATE SET value = excluded.value
+                """,
+                (key, str(int(value))),
+            )
+            await conn.commit()
 
     async def get_owner_private_chat_id(self, owner_user_id: int) -> int | None:
         async with aiosqlite.connect(self.db_path) as conn:

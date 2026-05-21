@@ -186,6 +186,11 @@ async def init_db(db_path: str) -> None:
 
         await conn.executescript(
             """
+            CREATE TABLE IF NOT EXISTS app_settings (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL
+            );
+
             CREATE TABLE IF NOT EXISTS monthly_reply_usage (
                 user_id INTEGER NOT NULL,
                 month_key TEXT NOT NULL,
@@ -206,6 +211,17 @@ async def init_db(db_path: str) -> None:
             );
             """
         )
+
+        for key, value in (
+            ("basic_max_scenarios", "2"),
+            ("basic_max_replies_per_month", "40"),
+            ("premium_max_scenarios", "10"),
+            ("premium_max_replies_per_month", "1000"),
+        ):
+            await conn.execute(
+                "INSERT OR IGNORE INTO app_settings (key, value) VALUES (?, ?)",
+                (key, value),
+            )
 
         await conn.execute("DROP TABLE IF EXISTS chat_messages")
         await conn.execute("DROP TABLE IF EXISTS managed_chats")

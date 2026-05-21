@@ -13,7 +13,14 @@ from config.i18n import (
     load_locale,
     normalize_locale,
 )
-from src.subscription import PREMIUM_PRODUCTS, is_premium, parse_premium_end
+from src.subscription import LIMIT_SETTING_KEYS, PREMIUM_PRODUCTS, is_premium, parse_premium_end
+
+ADMIN_LIMIT_LABEL_ATTRS: dict[str, str] = {
+    "basic_max_scenarios": "ADM_LIMIT_LABEL_BASIC_SCENARIOS",
+    "basic_max_replies_per_month": "ADM_LIMIT_LABEL_BASIC_REPLIES",
+    "premium_max_scenarios": "ADM_LIMIT_LABEL_PREMIUM_SCENARIOS",
+    "premium_max_replies_per_month": "ADM_LIMIT_LABEL_PREMIUM_REPLIES",
+}
 
 
 class PanelRenderer:
@@ -155,6 +162,88 @@ class PanelRenderer:
                 return datetime.strptime(raw, "%Y-%m-%d").strftime("%d.%m.%Y")
             except ValueError:
                 return raw
+
+    def build_premium_promo_text(
+        self,
+        *,
+        reason: str,
+        limits_config: dict[str, int],
+        user: dict,
+    ) -> str:
+        if reason == "scenarios":
+            intro = self.t.PREMIUM_PROMO_SCENARIOS
+        elif is_premium(user):
+            intro = self.t.PREMIUM_PROMO_REPLIES_PREMIUM_TIER
+        else:
+            intro = self.t.PREMIUM_PROMO_REPLIES
+        table = "\n".join(
+            [
+                self.t.PREMIUM_PROMO_TABLE_HEADER,
+                self.t.PREMIUM_PROMO_ROW_SCENARIOS.format(
+                    basic=limits_config["basic_max_scenarios"],
+                    premium=limits_config["premium_max_scenarios"],
+                ),
+                self.t.PREMIUM_PROMO_ROW_REPLIES.format(
+                    basic=limits_config["basic_max_replies_per_month"],
+                    premium=limits_config["premium_max_replies_per_month"],
+                ),
+            ]
+        )
+        return f"{intro}\n\n{table}"
+
+    def build_premium_promo_markup(self, *, show_main_menu: bool, show_buy: bool) -> dict:
+        rows: list[list[dict]] = []
+        if show_buy:
+            rows.append([{"text": self.t.BTN_BUY_PREMIUM, "callback_data": "menu:buy_premium"}])
+        if show_main_menu:
+            rows.append([{"text": self.t.BTN_MAIN_MENU, "callback_data": "menu:main"}])
+        return {"inline_keyboard": rows}
+
+    def build_admin_menu_text(self) -> str:
+        return self.t.ADM_WELCOME
+
+    def build_admin_menu_markup(self) -> dict:
+        return {
+            "inline_keyboard": [
+                [{"text": self.t.BTN_ADM_LANGUAGE_LINKS, "callback_data": "adm:links"}],
+                [{"text": self.t.BTN_ADM_LIMITS, "callback_data": "adm:limits"}],
+            ]
+        }
+
+    def _admin_limit_label(self, key: str) -> str:
+        attr = ADMIN_LIMIT_LABEL_ATTRS.get(key, key)
+        return getattr(self.t, attr, key)
+
+    def build_admin_limits_text(self, limits_config: dict[str, int]) -> str:
+        lines = [self.t.ADM_LIMITS_TITLE, ""]
+        for key in LIMIT_SETTING_KEYS:
+            lines.append(f"{self._admin_limit_label(key)}: {limits_config[key]}")
+        return "\n".join(lines)
+
+    def build_admin_limits_markup(self, limits_config: dict[str, int]) -> dict:
+        rows: list[list[dict]] = []
+        for key in LIMIT_SETTING_KEYS:
+            label = self._admin_limit_label(key)
+            rows.append(
+                [
+                    {
+                        "text": f"{label}: {limits_config[key]}",
+                        "callback_data": f"adm:lim:{key}",
+                    }
+                ]
+            )
+        rows.append([{"text": self.t.BTN_BACK, "callback_data": "adm:menu"}])
+        return {"inline_keyboard": rows}
+
+    def build_admin_limit_edit_text(self, key: str) -> str:
+        return self.t.ADM_LIMIT_EDIT_PROMPT.format(label=self._admin_limit_label(key))
+
+    def build_admin_limit_edit_markup(self) -> dict:
+        return {
+            "inline_keyboard": [
+                [{"text": self.t.BTN_BACK, "callback_data": "adm:limits"}],
+            ]
+        }
 
     def build_account_text(self, user: dict, *, used: int, limit: int) -> str:
         premium_end = parse_premium_end(user.get("premium_end"))

@@ -12,6 +12,20 @@ BASIC_MAX_REPLIES_PER_MONTH = 40
 PREMIUM_MAX_SCENARIOS = 10
 PREMIUM_MAX_REPLIES_PER_MONTH = 1000
 
+LIMIT_SETTING_KEYS: tuple[str, ...] = (
+    "basic_max_scenarios",
+    "basic_max_replies_per_month",
+    "premium_max_scenarios",
+    "premium_max_replies_per_month",
+)
+
+DEFAULT_LIMITS: dict[str, int] = {
+    "basic_max_scenarios": BASIC_MAX_SCENARIOS,
+    "basic_max_replies_per_month": BASIC_MAX_REPLIES_PER_MONTH,
+    "premium_max_scenarios": PREMIUM_MAX_SCENARIOS,
+    "premium_max_replies_per_month": PREMIUM_MAX_REPLIES_PER_MONTH,
+}
+
 
 @dataclass(frozen=True)
 class TierLimits:
@@ -50,10 +64,17 @@ def is_premium(user: dict[str, Any]) -> bool:
     return date.today() <= parse_premium_end(user.get("premium_end"))
 
 
-def tier_limits(user: dict[str, Any]) -> TierLimits:
+def tier_limits(user: dict[str, Any], config: dict[str, int] | None = None) -> TierLimits:
+    cfg = config or DEFAULT_LIMITS
     if is_premium(user):
-        return TierLimits(PREMIUM_MAX_SCENARIOS, PREMIUM_MAX_REPLIES_PER_MONTH)
-    return TierLimits(BASIC_MAX_SCENARIOS, BASIC_MAX_REPLIES_PER_MONTH)
+        return TierLimits(
+            int(cfg["premium_max_scenarios"]),
+            int(cfg["premium_max_replies_per_month"]),
+        )
+    return TierLimits(
+        int(cfg["basic_max_scenarios"]),
+        int(cfg["basic_max_replies_per_month"]),
+    )
 
 
 def extend_premium_end(current_end: date, days: int) -> date:

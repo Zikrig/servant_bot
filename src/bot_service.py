@@ -18,6 +18,7 @@ from src.panel_renderer import PanelRenderer
 from src.scenario_manager import ScenarioManager
 from src.storage import Storage
 from src.subscription import (
+    DEFAULT_LIMITS,
     PRODUCTS_BY_ID,
     extend_premium_end,
     invoice_payload,
@@ -231,8 +232,32 @@ class BotService:
         elif current_view == "about":
             text = self.panel.build_about_text()
             markup = self.panel.build_about_markup()
+        elif current_view == "premium_promo":
+            limits_config = await self.storage.get_limits_config()
+            reason = state.get("active_submenu") or "scenarios"
+            text = self.panel.build_premium_promo_text(
+                reason=reason,
+                limits_config=limits_config,
+                user=user,
+            )
+            markup = self.panel.build_premium_promo_markup(
+                show_main_menu=reason == "scenarios",
+                show_buy=not is_premium(user),
+            )
+        elif current_view == "admin_menu":
+            text = self.panel.build_admin_menu_text()
+            markup = self.panel.build_admin_menu_markup()
+        elif current_view == "admin_limits":
+            limits_config = await self.storage.get_limits_config()
+            text = self.panel.build_admin_limits_text(limits_config)
+            markup = self.panel.build_admin_limits_markup(limits_config)
+        elif current_view == "admin_limit_edit":
+            key = state.get("active_submenu") or ""
+            text = self.panel.build_admin_limit_edit_text(key)
+            markup = self.panel.build_admin_limit_edit_markup()
         elif current_view == "account":
-            limits = tier_limits(user)
+            limits_config = await self.storage.get_limits_config()
+            limits = tier_limits(user, limits_config)
             month_key = month_key_for_user(user)
             used = await self.storage.get_monthly_reply_count(user_id, month_key)
             text = self.panel.build_account_text(user, used=used, limit=limits.max_replies_per_month)
@@ -335,7 +360,8 @@ class BotService:
         )
 
     async def _can_send_monthly_reply(self, user_id: int, user: dict) -> bool:
-        limits = tier_limits(user)
+        limits_config = await self.storage.get_limits_config()
+        limits = tier_limits(user, limits_config)
         month_key = month_key_for_user(user)
         used = await self.storage.get_monthly_reply_count(user_id, month_key)
         return used < limits.max_replies_per_month
@@ -352,13 +378,13 @@ class BotService:
             last_dt = self._from_iso(last_notify)
             if last_dt and self._utc_now() - last_dt < timedelta(hours=24):
                 return
-        t = self.panel.t
-        text = t.LIMIT_REPLIES_PREMIUM if is_premium(user) else t.LIMIT_REPLIES_BASIC
-        markup = None
-        if not is_premium(user):
-            markup = {
-                "inline_keyboard": [[{"text": t.BTN_BUY_PREMIUM, "callback_data": "menu:buy_premium"}]],
-            }
+        limits_config = await self.storage.get_limits_config()
+        text = self.panel.build_premium_promo_text(
+            reason="replies",
+            limits_config=limits_config,
+            user=user,
+        )
+        markup = self.panel.build_premium_promo_markup(show_main_menu=False, show_buy=not is_premium(user))
         chat_id = await self.storage.get_owner_private_chat_id(owner_user_id)
         if chat_id is None:
             chat_id = int(item.get("owner_telegram_id") or user.get("telegram_user_id"))
@@ -367,6 +393,28 @@ class BotService:
             await self.storage.set_last_limit_notify_replies_at(owner_user_id, now_iso)
         except Exception as exc:  # noqa: BLE001
             self.logger.warning("Failed to notify owner about reply limit: %s", exc)
+
+    async def _show_premium_promo(self, chat_id: int, user_id: int, *, reason: str) -> None:
+        await self._show_view(
+            chat_id,
+            user_id,
+            "premium_promo",
+            active_submenu=reason,
+            pending_field=None,
+        )
+
+    async def _try_start_new_wizard(self, chat_id: int, user_id: int) -> None:
+        user = await self.storage.get_user_by_id(user_id)
+        if not user:
+            return
+        self._sync_locale(user)
+        limits_config = await self.storage.get_limits_config()
+        limits = tier_limits(user, limits_config)
+        count = await self.storage.count_scenarios(user_id)
+        if count >= limits.max_scenarios:
+            await self._show_premium_promo(chat_id, user_id, reason="scenarios")
+            return
+        await self._start_new_wizard(chat_id, user_id)
 
     async def _send_premium_invoice(self, chat_id: int, product_id: str) -> None:
         product = PRODUCTS_BY_ID.get(product_id)
@@ -860,6 +908,10 @@ class BotService:
             "sp": t.LANG_NAME_SP,
         }
 
+    @staticmethod
+    def _is_admin(telegram_user_id: int) -> bool:
+        return telegram_user_id in admin_telegram_id_set()
+
     async def _send_admin_language_links(self, chat_id: int, user: dict) -> None:
         self._sync_locale(user)
         t = self.panel.t
@@ -870,6 +922,51 @@ class BotService:
             url = build_bot_deep_link(bot_username, code)
             lines.append(f"{LOCALE_EMOJI[code]} {names[code]}: {url}")
         await self.telegram.send_message(chat_id, "\n".join(lines))
+
+    async def _show_admin_menu(self, chat_id: int, user_id: int) -> None:
+        await self._show_view(
+            chat_id,
+            user_id,
+            "admin_menu",
+            pending_field=None,
+            active_submenu=None,
+        )
+
+    async def _handle_admin_text_input(
+        self,
+        chat_id: int,
+        user_id: int,
+        telegram_user_id: int,
+        text: str,
+    ) -> bool:
+        if not self._is_admin(telegram_user_id):
+            return False
+        state = await self.storage.get_chat_state(user_id)
+        field = state.get("pending_field") or ""
+        if not field.startswith("admin_limit:"):
+            return False
+        key = field.removeprefix("admin_limit:")
+        try:
+            value = int(text.strip())
+            if value <= 0:
+                raise ValueError
+        except ValueError:
+            await self.telegram.send_message(chat_id, self.panel.t.ADM_LIMIT_INVALID)
+            return True
+        await self.storage.set_limit_setting(key, value)
+        await self._show_view(
+            chat_id,
+            user_id,
+            "admin_limits",
+            pending_field=None,
+            active_submenu=None,
+        )
+        label = self.panel._admin_limit_label(key)
+        await self.telegram.send_message(
+            chat_id,
+            self.panel.t.ADM_LIMIT_SAVED.format(label=label, value=value),
+        )
+        return True
 
     def _user_needs_language_pick(self, user: dict) -> bool:
         return user.get("language") is None
@@ -938,11 +1035,17 @@ class BotService:
                 return
             self._sync_locale(user)
             normalized = text.lower()
-            if normalized == "/adm" or normalized.startswith("/adm@"):
-                if telegram_user_id not in admin_telegram_id_set():
+            if (
+                normalized in {"/adm", "/admin"}
+                or normalized.startswith("/adm@")
+                or normalized.startswith("/admin@")
+            ):
+                if not self._is_admin(telegram_user_id):
                     await self.telegram.send_message(chat_id, self.panel.t.ADM_ACCESS_DENIED)
                     return
-                await self._send_admin_language_links(chat_id, user)
+                await self._show_admin_menu(chat_id, user["id"])
+                return
+            if await self._handle_admin_text_input(chat_id, user["id"], telegram_user_id, text):
                 return
             if normalized in {"/cancel", "cancel"}:
                 await self._show_view(
@@ -1341,7 +1444,36 @@ class BotService:
             await self._show_view(chat_id, user_id, f"help_{topic}")
             return
         if data == "auto:add":
-            await self._start_new_wizard(chat_id, user_id)
+            await self._try_start_new_wizard(chat_id, user_id)
+            return
+        if data == "adm:menu":
+            if not self._is_admin(int(user.get("telegram_user_id", 0))):
+                return
+            await self._show_admin_menu(chat_id, user_id)
+            return
+        if data == "adm:links":
+            if not self._is_admin(int(user.get("telegram_user_id", 0))):
+                return
+            await self._send_admin_language_links(chat_id, user)
+            return
+        if data == "adm:limits":
+            if not self._is_admin(int(user.get("telegram_user_id", 0))):
+                return
+            await self._show_view(chat_id, user_id, "admin_limits", pending_field=None)
+            return
+        if data.startswith("adm:lim:"):
+            if not self._is_admin(int(user.get("telegram_user_id", 0))):
+                return
+            key = data.removeprefix("adm:lim:")
+            if key not in DEFAULT_LIMITS:
+                return
+            await self._show_view(
+                chat_id,
+                user_id,
+                "admin_limit_edit",
+                pending_field=f"admin_limit:{key}",
+                active_submenu=key,
+            )
             return
         if data == "wiz:back":
             await self._wizard_back(chat_id, user_id)

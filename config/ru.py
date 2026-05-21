@@ -79,14 +79,32 @@ PURCHASES_TITLE = "История покупок"
 PURCHASES_EMPTY = "Покупок пока нет."
 PURCHASE_LINE = "{date} · {stars} ⭐"
 PAYMENT_SUCCESS = "Премиум активен до {date}. Спасибо за оплату!"
-LIMIT_REPLIES_BASIC = (
-    "Ваш месячный лимит автоответов исчерпан (40 в месяц на базовом тарифе). "
-    "Клиенту ответ не отправлен."
+PREMIUM_PROMO_SCENARIOS = (
+    "Достигнут лимит сценариев. Приобретите премиум-аккаунт, чтобы снять ограничения."
 )
-LIMIT_REPLIES_PREMIUM = (
-    "Ваш месячный лимит автоответов исчерпан (1000 в месяц на премиуме). "
-    "Клиенту ответ не отправлен."
+PREMIUM_PROMO_REPLIES = (
+    "Достигнут месячный лимит автоответов. Клиенту ответ не отправлен. "
+    "Приобретите премиум-аккаунт, чтобы увеличить лимиты."
 )
+PREMIUM_PROMO_REPLIES_PREMIUM_TIER = (
+    "Достигнут месячный лимит автоответов на премиуме. Клиенту ответ не отправлен."
+)
+PREMIUM_PROMO_TABLE_HEADER = "Лимиты по тарифам:"
+PREMIUM_PROMO_ROW_SCENARIOS = "Сценарии: {basic} → {premium}"
+PREMIUM_PROMO_ROW_REPLIES = "Автоответов в месяц: {basic} → {premium}"
+BTN_MAIN_MENU = "Главное меню"
+
+ADM_WELCOME = "Добро пожаловать, админ! Что угодно?"
+BTN_ADM_LANGUAGE_LINKS = "Языковые ссылки"
+BTN_ADM_LIMITS = "Лимиты"
+ADM_LIMITS_TITLE = "Лимиты тарифов"
+ADM_LIMIT_LABEL_BASIC_SCENARIOS = "Базовый: сценарии"
+ADM_LIMIT_LABEL_BASIC_REPLIES = "Базовый: автоответы/мес"
+ADM_LIMIT_LABEL_PREMIUM_SCENARIOS = "Премиум: сценарии"
+ADM_LIMIT_LABEL_PREMIUM_REPLIES = "Премиум: автоответы/мес"
+ADM_LIMIT_EDIT_PROMPT = "Введите новое значение для «{label}» (целое число > 0):"
+ADM_LIMIT_SAVED = "Сохранено: {label} = {value}"
+ADM_LIMIT_INVALID = "Введите целое число больше 0."
 ERR_PAYMENT_INVALID = "Некорректный платёж."
 ERR_PAYMENT_AMOUNT = "Сумма платежа не совпадает с тарифом."
 

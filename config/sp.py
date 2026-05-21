@@ -81,14 +81,32 @@ PURCHASES_TITLE = "Historial de compras"
 PURCHASES_EMPTY = "Aún no hay compras."
 PURCHASE_LINE = "{date} · {stars} ⭐"
 PAYMENT_SUCCESS = "Premium activo hasta {date}. ¡Gracias!"
-LIMIT_REPLIES_BASIC = (
-    "Ha agotado el límite mensual de autorespuestas (40/mes en Básico). "
-    "No se envió respuesta al cliente."
+PREMIUM_PROMO_SCENARIOS = (
+    "Límite de escenarios alcanzado. Obtenga premium para quitar las restricciones."
 )
-LIMIT_REPLIES_PREMIUM = (
-    "Ha agotado el límite mensual de autorespuestas (1000/mes en Premium). "
-    "No se envió respuesta al cliente."
+PREMIUM_PROMO_REPLIES = (
+    "Límite mensual de autorespuestas alcanzado. No se envió respuesta al cliente. "
+    "Obtenga premium para aumentar los límites."
 )
+PREMIUM_PROMO_REPLIES_PREMIUM_TIER = (
+    "Límite mensual de autorespuestas en Premium alcanzado. No se envió respuesta al cliente."
+)
+PREMIUM_PROMO_TABLE_HEADER = "Límites por plan:"
+PREMIUM_PROMO_ROW_SCENARIOS = "Escenarios: {basic} → {premium}"
+PREMIUM_PROMO_ROW_REPLIES = "Autorespuestas al mes: {basic} → {premium}"
+BTN_MAIN_MENU = "Menú principal"
+
+ADM_WELCOME = "¡Bienvenido, admin! ¿Qué desea hacer?"
+BTN_ADM_LANGUAGE_LINKS = "Enlaces de idiomas"
+BTN_ADM_LIMITS = "Límites"
+ADM_LIMITS_TITLE = "Límites de planes"
+ADM_LIMIT_LABEL_BASIC_SCENARIOS = "Básico: escenarios"
+ADM_LIMIT_LABEL_BASIC_REPLIES = "Básico: respuestas/mes"
+ADM_LIMIT_LABEL_PREMIUM_SCENARIOS = "Premium: escenarios"
+ADM_LIMIT_LABEL_PREMIUM_REPLIES = "Premium: respuestas/mes"
+ADM_LIMIT_EDIT_PROMPT = "Introduzca un valor nuevo para «{label}» (entero > 0):"
+ADM_LIMIT_SAVED = "Guardado: {label} = {value}"
+ADM_LIMIT_INVALID = "Introduzca un entero mayor que 0."
 ERR_PAYMENT_INVALID = "Pago no válido."
 ERR_PAYMENT_AMOUNT = "El importe no coincide con el plan."
 

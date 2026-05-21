@@ -79,14 +79,32 @@ PURCHASES_TITLE = "Purchase history"
 PURCHASES_EMPTY = "No purchases yet."
 PURCHASE_LINE = "{date} · {stars} ⭐"
 PAYMENT_SUCCESS = "Premium active until {date}. Thank you!"
-LIMIT_REPLIES_BASIC = (
-    "Your monthly auto-reply limit is used up (40/month on Basic). "
-    "No reply was sent to the customer."
+PREMIUM_PROMO_SCENARIOS = (
+    "Scenario limit reached. Get a premium account to lift the restrictions."
 )
-LIMIT_REPLIES_PREMIUM = (
-    "Your monthly auto-reply limit is used up (1000/month on Premium). "
-    "No reply was sent to the customer."
+PREMIUM_PROMO_REPLIES = (
+    "Monthly auto-reply limit reached. No reply was sent to the customer. "
+    "Get premium to increase your limits."
 )
+PREMIUM_PROMO_REPLIES_PREMIUM_TIER = (
+    "Monthly auto-reply limit reached on Premium. No reply was sent to the customer."
+)
+PREMIUM_PROMO_TABLE_HEADER = "Plan limits:"
+PREMIUM_PROMO_ROW_SCENARIOS = "Scenarios: {basic} → {premium}"
+PREMIUM_PROMO_ROW_REPLIES = "Auto-replies per month: {basic} → {premium}"
+BTN_MAIN_MENU = "Main menu"
+
+ADM_WELCOME = "Welcome, admin! What would you like to do?"
+BTN_ADM_LANGUAGE_LINKS = "Language links"
+BTN_ADM_LIMITS = "Limits"
+ADM_LIMITS_TITLE = "Plan limits"
+ADM_LIMIT_LABEL_BASIC_SCENARIOS = "Basic: scenarios"
+ADM_LIMIT_LABEL_BASIC_REPLIES = "Basic: replies/month"
+ADM_LIMIT_LABEL_PREMIUM_SCENARIOS = "Premium: scenarios"
+ADM_LIMIT_LABEL_PREMIUM_REPLIES = "Premium: replies/month"
+ADM_LIMIT_EDIT_PROMPT = "Enter a new value for «{label}» (integer > 0):"
+ADM_LIMIT_SAVED = "Saved: {label} = {value}"
+ADM_LIMIT_INVALID = "Enter an integer greater than 0."
 ERR_PAYMENT_INVALID = "Invalid payment."
 ERR_PAYMENT_AMOUNT = "Payment amount does not match the plan."
 

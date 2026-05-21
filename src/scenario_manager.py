@@ -5,7 +5,7 @@ from typing import Any
 
 from config.i18n import DEFAULT_LOCALE, load_locale
 from src.storage import Storage
-from src.subscription import tier_limits
+from src.subscription import tier_limits as tier_limits_for_user
 
 
 @dataclass
@@ -88,7 +88,8 @@ class ScenarioManager:
         user = await self.storage.get_user_by_id(user_id)
         if not user:
             raise ValueError(t.ERR_SCENARIO_NOT_FOUND)
-        limits = tier_limits(user)
+        config = await self.storage.get_limits_config()
+        limits = tier_limits_for_user(user, config)
         count = await self.storage.count_scenarios(user_id)
         if count >= limits.max_scenarios:
             raise ValueError(t.ERR_SCENARIO_LIMIT.format(limit=limits.max_scenarios))
