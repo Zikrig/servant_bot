@@ -17,6 +17,7 @@ from src.config import admin_telegram_id_set
 from src.panel_renderer import PanelRenderer
 from src.scenario_manager import ScenarioManager
 from src.storage import Storage
+from src.ads import compose_outgoing_reply
 from src.subscription import (
     DEFAULT_LIMITS,
     PRODUCTS_BY_ID,
@@ -244,6 +245,7 @@ class BotService:
                 show_main_menu=reason == "scenarios",
                 show_buy=not is_premium(user),
             )
+            parse_mode = "HTML"
         elif current_view == "admin_menu":
             text = self.panel.build_admin_menu_text()
             markup = self.panel.build_admin_menu_markup()
@@ -255,6 +257,20 @@ class BotService:
             key = state.get("active_submenu") or ""
             text = self.panel.build_admin_limit_edit_text(key)
             markup = self.panel.build_admin_limit_edit_markup()
+        elif current_view == "admin_ads":
+            ads = await self.storage.list_ads()
+            text = self.panel.build_admin_ads_text(ads)
+            markup = self.panel.build_admin_ads_markup(ads)
+        elif current_view == "admin_ad_edit":
+            draft = self._admin_ad_draft(state)
+            pending = state.get("pending_field") or ""
+            if pending == "admin_ad:text":
+                text = self.panel.t.ADM_AD_PROMPT_TEXT
+            elif pending == "admin_ad:target":
+                text = self.panel.t.ADM_AD_PROMPT_TARGET
+            else:
+                text = self.panel.build_admin_ad_edit_text(draft)
+            markup = self.panel.build_admin_ad_edit_markup(draft)
         elif current_view == "account":
             limits_config = await self.storage.get_limits_config()
             limits = tier_limits(user, limits_config)
@@ -288,9 +304,13 @@ class BotService:
             text = self.panel.build_help_menu_text()
             markup = self.panel.build_help_menu_markup()
         elif current_view.startswith("help_"):
-            text = self.panel.build_help_article_text(current_view.removeprefix("help_"))
+            limits_config = await self.storage.get_limits_config()
+            text = self.panel.build_help_article_text(
+                current_view.removeprefix("help_"),
+                limits_config=limits_config,
+            )
             markup = self.panel.build_help_article_markup()
-            parse_mode = "HTML"
+            parse_mode = self.panel.panel_parse_mode(current_view)
         elif current_view == "auto_list":
             items = await self.storage.list_scenarios(user_id)
             text = self.panel.build_autoresponders_text(items)
@@ -385,11 +405,12 @@ class BotService:
             user=user,
         )
         markup = self.panel.build_premium_promo_markup(show_main_menu=False, show_buy=not is_premium(user))
+        parse_mode = "HTML"
         chat_id = await self.storage.get_owner_private_chat_id(owner_user_id)
         if chat_id is None:
             chat_id = int(item.get("owner_telegram_id") or user.get("telegram_user_id"))
         try:
-            await self.telegram.send_message(chat_id, text, reply_markup=markup)
+            await self.telegram.send_message(chat_id, text, reply_markup=markup, parse_mode=parse_mode)
             await self.storage.set_last_limit_notify_replies_at(owner_user_id, now_iso)
         except Exception as exc:  # noqa: BLE001
             self.logger.warning("Failed to notify owner about reply limit: %s", exc)
@@ -932,6 +953,30 @@ class BotService:
             active_submenu=None,
         )
 
+    @staticmethod
+    def _admin_ad_draft(state: dict) -> dict:
+        draft = dict(state.get("draft_data") or {})
+        ad = dict(draft.get("_admin_ad") or {})
+        if "languages" not in ad:
+            ad["languages"] = []
+        return ad
+
+    async def _set_admin_ad_draft(self, user_id: int, ad_draft: dict) -> None:
+        state = await self.storage.get_chat_state(user_id)
+        draft = dict(state.get("draft_data") or {})
+        draft["_admin_ad"] = ad_draft
+        await self.storage.update_chat_state(user_id, draft_data=draft)
+
+    async def _show_admin_ad_edit(self, chat_id: int, user_id: int, ad_draft: dict, *, pending_field: str | None = None) -> None:
+        await self._set_admin_ad_draft(user_id, ad_draft)
+        await self._show_view(
+            chat_id,
+            user_id,
+            "admin_ad_edit",
+            pending_field=pending_field,
+            active_submenu=str(ad_draft["id"]) if ad_draft.get("id") else "new",
+        )
+
     async def _handle_admin_text_input(
         self,
         chat_id: int,
@@ -943,6 +988,23 @@ class BotService:
             return False
         state = await self.storage.get_chat_state(user_id)
         field = state.get("pending_field") or ""
+        if field == "admin_ad:text":
+            ad_draft = self._admin_ad_draft(state)
+            ad_draft["body_text"] = text.strip()
+            await self._show_admin_ad_edit(chat_id, user_id, ad_draft, pending_field=None)
+            return True
+        if field == "admin_ad:target":
+            ad_draft = self._admin_ad_draft(state)
+            try:
+                target = int(text.strip())
+                if target <= 0:
+                    raise ValueError
+            except ValueError:
+                await self.telegram.send_message(chat_id, self.panel.t.ADM_AD_INVALID_TARGET)
+                return True
+            ad_draft["target_sends"] = target
+            await self._show_admin_ad_edit(chat_id, user_id, ad_draft, pending_field=None)
+            return True
         if not field.startswith("admin_limit:"):
             return False
         key = field.removeprefix("admin_limit:")
@@ -1317,12 +1379,25 @@ class BotService:
                             owner_user_id=item["owner_user_id"],
                         )
                         continue
+                    owner_user = {
+                        "language": item.get("language"),
+                        "premium_end": item.get("premium_end"),
+                    }
+                    is_first_reply = not bool(item.get("last_bot_reply_at"))
+                    outgoing_text, ad_id = await compose_outgoing_reply(
+                        self.storage,
+                        reply_text=item["reply_text"],
+                        owner_user=owner_user,
+                        is_first_reply_in_chat=is_first_reply,
+                    )
                     sent = await self.telegram.send_message(
                         item["chat_id"],
-                        item["reply_text"],
+                        outgoing_text,
                         business_connection_id=item.get("business_connection_id"),
                         parse_mode="HTML",
                     )
+                    if ad_id is not None:
+                        await self.storage.increment_ad_sent(ad_id)
                     await self.storage.increment_monthly_reply_count(
                         int(item["owner_user_id"]),
                         month_key_for_user(tz_user, now=now),
@@ -1474,6 +1549,105 @@ class BotService:
                 pending_field=f"admin_limit:{key}",
                 active_submenu=key,
             )
+            return
+        if data == "adm:ads":
+            if not self._is_admin(int(user.get("telegram_user_id", 0))):
+                return
+            await self._show_view(chat_id, user_id, "admin_ads", pending_field=None)
+            return
+        if data == "adm:ad:new":
+            if not self._is_admin(int(user.get("telegram_user_id", 0))):
+                return
+            await self._show_admin_ad_edit(
+                chat_id,
+                user_id,
+                {"body_text": "", "target_sends": 0, "languages": []},
+            )
+            return
+        if data.startswith("adm:ad:edit:"):
+            if not self._is_admin(int(user.get("telegram_user_id", 0))):
+                return
+            ad_id = int(data.rsplit(":", 1)[-1])
+            ad = await self.storage.get_ad(ad_id)
+            if not ad:
+                return
+            await self._show_admin_ad_edit(
+                chat_id,
+                user_id,
+                {
+                    "id": ad["id"],
+                    "body_text": ad["body_text"],
+                    "target_sends": ad["target_sends"],
+                    "languages": list(ad["languages"]),
+                },
+            )
+            return
+        if data == "adm:ad:field:text":
+            if not self._is_admin(int(user.get("telegram_user_id", 0))):
+                return
+            ad_draft = self._admin_ad_draft(await self.storage.get_chat_state(user_id))
+            await self._show_admin_ad_edit(chat_id, user_id, ad_draft, pending_field="admin_ad:text")
+            return
+        if data == "adm:ad:field:target":
+            if not self._is_admin(int(user.get("telegram_user_id", 0))):
+                return
+            ad_draft = self._admin_ad_draft(await self.storage.get_chat_state(user_id))
+            await self._show_admin_ad_edit(chat_id, user_id, ad_draft, pending_field="admin_ad:target")
+            return
+        if data.startswith("adm:adlang:"):
+            if not self._is_admin(int(user.get("telegram_user_id", 0))):
+                return
+            code = data.rsplit(":", 1)[-1]
+            state_cs = await self.storage.get_chat_state(user_id)
+            ad_draft = self._admin_ad_draft(state_cs)
+            langs = set(ad_draft.get("languages") or [])
+            if code in langs:
+                langs.remove(code)
+            else:
+                langs.add(code)
+            ad_draft["languages"] = sorted(langs)
+            await self._show_admin_ad_edit(chat_id, user_id, ad_draft)
+            return
+        if data == "adm:ad:save":
+            if not self._is_admin(int(user.get("telegram_user_id", 0))):
+                return
+            ad_draft = self._admin_ad_draft(await self.storage.get_chat_state(user_id))
+            if not (ad_draft.get("body_text") or "").strip():
+                await self.telegram.send_message(chat_id, self.panel.t.ERR_REPLY_EMPTY)
+                return
+            if not ad_draft.get("languages"):
+                await self.telegram.send_message(chat_id, self.panel.t.ADM_AD_NEED_LANG)
+                return
+            try:
+                target = int(ad_draft.get("target_sends") or 0)
+                if target <= 0:
+                    raise ValueError
+            except ValueError:
+                await self.telegram.send_message(chat_id, self.panel.t.ADM_AD_INVALID_TARGET)
+                return
+            if ad_draft.get("id"):
+                await self.storage.update_ad(
+                    int(ad_draft["id"]),
+                    body_text=ad_draft["body_text"],
+                    target_sends=target,
+                    languages=ad_draft["languages"],
+                )
+            else:
+                await self.storage.create_ad(
+                    body_text=ad_draft["body_text"],
+                    target_sends=target,
+                    languages=ad_draft["languages"],
+                )
+            await self.telegram.send_message(chat_id, self.panel.t.ADM_AD_SAVED)
+            await self._show_view(chat_id, user_id, "admin_ads", pending_field=None, draft_data={})
+            return
+        if data.startswith("adm:ad:del:"):
+            if not self._is_admin(int(user.get("telegram_user_id", 0))):
+                return
+            ad_id = int(data.rsplit(":", 1)[-1])
+            await self.storage.delete_ad(ad_id)
+            await self.telegram.send_message(chat_id, self.panel.t.ADM_AD_DELETED)
+            await self._show_view(chat_id, user_id, "admin_ads", pending_field=None, draft_data={})
             return
         if data == "wiz:back":
             await self._wizard_back(chat_id, user_id)

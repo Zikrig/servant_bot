@@ -61,7 +61,10 @@ ACCOUNT_USAGE = "Autorespuestas este mes: {used} / {limit}"
 BTN_BUY_PREMIUM = "Comprar premium"
 BTN_PURCHASE_HISTORY = "Historial de compras"
 BUY_PREMIUM_TITLE = "Comprar premium"
-BUY_PREMIUM_BODY = "Pago con Telegram Stars. El plazo se suma al premium actual."
+BUY_PREMIUM_BODY = (
+    "Pago con Telegram Stars. El plazo se suma al premium actual.\n\n"
+    "Premium: más límites, sin publicidad ni firma al final de las respuestas."
+)
 PAY_1D = "1 día — 1 ⭐"
 PAY_14D = "2 semanas — 99 ⭐"
 PAY_30D = "1 mes — 149 ⭐"
@@ -81,24 +84,41 @@ PURCHASES_TITLE = "Historial de compras"
 PURCHASES_EMPTY = "Aún no hay compras."
 PURCHASE_LINE = "{date} · {stars} ⭐"
 PAYMENT_SUCCESS = "Premium activo hasta {date}. ¡Gracias!"
-PREMIUM_PROMO_SCENARIOS = (
-    "Límite de escenarios alcanzado. Obtenga premium para quitar las restricciones."
-)
-PREMIUM_PROMO_REPLIES = (
-    "Límite mensual de autorespuestas alcanzado. No se envió respuesta al cliente. "
-    "Obtenga premium para aumentar los límites."
-)
-PREMIUM_PROMO_REPLIES_PREMIUM_TIER = (
-    "Límite mensual de autorespuestas en Premium alcanzado. No se envió respuesta al cliente."
-)
-PREMIUM_PROMO_TABLE_HEADER = "Límites por plan:"
-PREMIUM_PROMO_ROW_SCENARIOS = "Escenarios: {basic} → {premium}"
-PREMIUM_PROMO_ROW_REPLIES = "Autorespuestas al mes: {basic} → {premium}"
+PREMIUM_PROMO_SCENARIOS = "Límite de escenarios alcanzado"
+PREMIUM_PROMO_REPLIES = "Límite mensual de autorespuestas alcanzado"
+PREMIUM_PROMO_REPLIES_PREMIUM_TIER = "Límite mensual de autorespuestas en Premium"
+PREMIUM_PROMO_SUBTITLE_SCENARIOS = "Obtenga premium para quitar las restricciones."
+PREMIUM_PROMO_SUBTITLE_REPLIES = "No se envió respuesta al cliente. Premium aumenta los límites."
+PREMIUM_PROMO_SUBTITLE_REPLIES_PREMIUM = "No se envió respuesta al cliente."
+PREMIUM_PROMO_TABLE_TITLE = "Comparación de planes"
+PREMIUM_PROMO_TABLE_HEAD = "          Básico   Premium"
+PREMIUM_PROMO_TABLE_SCENARIOS = "Escenarios      {basic:>5}   {premium:>5}"
+PREMIUM_PROMO_TABLE_REPLIES = "Respuestas/mes   {basic:>5}   {premium:>5}"
+PREMIUM_PROMO_TABLE_NOTE = "Premium: sin publicidad ni firma en las respuestas."
 BTN_MAIN_MENU = "Menú principal"
 
-ADM_WELCOME = "¡Bienvenido, admin! ¿Qué desea hacer?"
+ADM_WELCOME = "¡Bienvenido, admin! ¿Qué necesita?"
 BTN_ADM_LANGUAGE_LINKS = "Enlaces de idiomas"
 BTN_ADM_LIMITS = "Límites"
+BTN_ADM_ADS = "Publicidad"
+ADM_ADS_TITLE = "Campañas publicitarias"
+ADM_ADS_EMPTY = "Aún no hay campañas."
+ADM_AD_LINE = "#{id} · {sent}/{target} · {langs}\n{preview}"
+BTN_ADM_AD_ADD = "➕ Añadir anuncio"
+ADM_AD_EDIT_TITLE = "Anuncio #{id}"
+ADM_AD_FIELD_TEXT = "Texto: {preview}"
+ADM_AD_FIELD_TARGET = "Envíos objetivo: {target}"
+ADM_AD_FIELD_LANGS = "Idiomas (pulse para cambiar):"
+ADM_AD_PROMPT_TEXT = "Envíe el texto del anuncio (después del separador en la respuesta):"
+ADM_AD_PROMPT_TARGET = "Introduzca el número de envíos (entero > 0):"
+BTN_ADM_AD_SAVE = "Guardar"
+BTN_ADM_AD_DELETE = "Eliminar"
+BTN_ADM_AD_EDIT_TEXT = "Cambiar texto"
+BTN_ADM_AD_EDIT_TARGET = "Cambiar límite"
+ADM_AD_SAVED = "Anuncio guardado."
+ADM_AD_DELETED = "Anuncio eliminado."
+ADM_AD_NEED_LANG = "Seleccione al menos un idioma."
+ADM_AD_INVALID_TARGET = "Introduzca un entero mayor que 0."
 ADM_LIMITS_TITLE = "Límites de planes"
 ADM_LIMIT_LABEL_BASIC_SCENARIOS = "Básico: escenarios"
 ADM_LIMIT_LABEL_BASIC_REPLIES = "Básico: respuestas/mes"
@@ -158,6 +178,8 @@ BTN_HELP_REPEAT = "Respuestas repetidas"
 BTN_HELP_DAYS = "Configuración de días"
 BTN_HELP_SHIFTS = "Turnos horarios"
 BTN_HELP_MULTIPLE = "Varios escenarios"
+BTN_HELP_PREMIUM = "⭐ Premium ⭐"
+BTN_HELP_SIGNATURE = "Firma del bot"
 
 HELP_BASICS = (
     "<b>Qué es este bot</b>\n\n"
@@ -247,6 +269,42 @@ HELP_MULTIPLE = (
     "- un tercero con otro texto y otra pausa.\n\n"
     "Pero solo puede estar activo un escenario a la vez, para que las reglas no entren en conflicto."
 )
+
+HELP_SIGNATURE = (
+    "<b>Firma del bot</b>\n\n"
+    "A veces al final de una autorespuesta (después de la línea <code>-----------</code>) puede aparecer "
+    "una firma de servicio breve: una línea del bot.\n\n"
+    "No forma parte del texto de su escenario: el cliente ve primero su respuesta, luego el separador "
+    "y después la firma.\n\n"
+    "La <b>primera</b> respuesta automática en un chat se envía siempre <b>sin</b> firma — "
+    "solo su texto.\n\n"
+    "En la cuenta premium no se añade firma en las respuestas."
+)
+
+
+def help_premium_text(
+    *,
+    basic_scenarios: int,
+    basic_replies: int,
+    premium_scenarios: int,
+    premium_replies: int,
+) -> str:
+    return (
+        "<b>⭐ Premium ⭐</b>\n\n"
+        "Premium amplía los límites del plan básico y quita la firma al final de las respuestas.\n\n"
+        "<b>Comparación de límites</b>\n"
+        "<pre>"
+        f"          Básico   Premium\n"
+        f"Escenarios      {basic_scenarios:>5}   {premium_scenarios:>5}\n"
+        f"Respuestas/mes   {basic_replies:>5}   {premium_replies:>5}"
+        "</pre>\n\n"
+        "<b>Premium incluye</b>\n\n"
+        "· más escenarios y autorespuestas al mes;\n"
+        "· sin firma publicitaria en las respuestas;\n"
+        "· la primera respuesta en el chat sigue siendo solo su texto.\n\n"
+        "Comprar: «Mi cuenta» → «Comprar premium» (Telegram Stars)."
+    )
+
 
 # --- Lista de autorespuestas ---
 

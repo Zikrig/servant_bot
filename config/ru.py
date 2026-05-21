@@ -59,7 +59,10 @@ ACCOUNT_USAGE = "Автоответов в этом месяце: {used} / {limi
 BTN_BUY_PREMIUM = "Купить премиум"
 BTN_PURCHASE_HISTORY = "История покупок"
 BUY_PREMIUM_TITLE = "Купить премиум"
-BUY_PREMIUM_BODY = "Оплата Telegram Stars. Срок суммируется с текущим премиумом."
+BUY_PREMIUM_BODY = (
+    "Оплата Telegram Stars. Срок суммируется с текущим премиумом.\n\n"
+    "В премиуме: выше лимиты, без рекламы и без подписи в конце ответов."
+)
 PAY_1D = "1 день — 1 ⭐"
 PAY_14D = "2 недели — 99 ⭐"
 PAY_30D = "1 месяц — 149 ⭐"
@@ -79,24 +82,41 @@ PURCHASES_TITLE = "История покупок"
 PURCHASES_EMPTY = "Покупок пока нет."
 PURCHASE_LINE = "{date} · {stars} ⭐"
 PAYMENT_SUCCESS = "Премиум активен до {date}. Спасибо за оплату!"
-PREMIUM_PROMO_SCENARIOS = (
-    "Достигнут лимит сценариев. Приобретите премиум-аккаунт, чтобы снять ограничения."
-)
-PREMIUM_PROMO_REPLIES = (
-    "Достигнут месячный лимит автоответов. Клиенту ответ не отправлен. "
-    "Приобретите премиум-аккаунт, чтобы увеличить лимиты."
-)
-PREMIUM_PROMO_REPLIES_PREMIUM_TIER = (
-    "Достигнут месячный лимит автоответов на премиуме. Клиенту ответ не отправлен."
-)
-PREMIUM_PROMO_TABLE_HEADER = "Лимиты по тарифам:"
-PREMIUM_PROMO_ROW_SCENARIOS = "Сценарии: {basic} → {premium}"
-PREMIUM_PROMO_ROW_REPLIES = "Автоответов в месяц: {basic} → {premium}"
+PREMIUM_PROMO_SCENARIOS = "Достигнут лимит сценариев"
+PREMIUM_PROMO_REPLIES = "Достигнут месячный лимит автоответов"
+PREMIUM_PROMO_REPLIES_PREMIUM_TIER = "Достигнут месячный лимит автоответов на премиуме"
+PREMIUM_PROMO_SUBTITLE_SCENARIOS = "Приобретите премиум, чтобы снять ограничения."
+PREMIUM_PROMO_SUBTITLE_REPLIES = "Клиенту ответ не отправлен. Премиум увеличивает лимиты."
+PREMIUM_PROMO_SUBTITLE_REPLIES_PREMIUM = "Клиенту ответ не отправлен."
+PREMIUM_PROMO_TABLE_TITLE = "Сравнение тарифов"
+PREMIUM_PROMO_TABLE_HEAD = "          Базовый   Премиум"
+PREMIUM_PROMO_TABLE_SCENARIOS = "Сценарии      {basic:>5}   {premium:>5}"
+PREMIUM_PROMO_TABLE_REPLIES = "Ответов/мес   {basic:>5}   {premium:>5}"
+PREMIUM_PROMO_TABLE_NOTE = "В премиуме — без рекламы и без подписи в ответах."
 BTN_MAIN_MENU = "Главное меню"
 
 ADM_WELCOME = "Добро пожаловать, админ! Что угодно?"
 BTN_ADM_LANGUAGE_LINKS = "Языковые ссылки"
 BTN_ADM_LIMITS = "Лимиты"
+BTN_ADM_ADS = "Реклама"
+ADM_ADS_TITLE = "Рекламные предложения"
+ADM_ADS_EMPTY = "Пока нет рекламных предложений."
+ADM_AD_LINE = "#{id} · {sent}/{target} · {langs}\n{preview}"
+BTN_ADM_AD_ADD = "➕ Добавить рекламу"
+ADM_AD_EDIT_TITLE = "Реклама #{id}"
+ADM_AD_FIELD_TEXT = "Текст: {preview}"
+ADM_AD_FIELD_TARGET = "Цель отправок: {target}"
+ADM_AD_FIELD_LANGS = "Языки (нажмите, чтобы переключить):"
+ADM_AD_PROMPT_TEXT = "Отправьте текст рекламы (будет после разделителя в ответе):"
+ADM_AD_PROMPT_TARGET = "Введите целевое число отправлений (целое > 0):"
+BTN_ADM_AD_SAVE = "Сохранить"
+BTN_ADM_AD_DELETE = "Удалить"
+BTN_ADM_AD_EDIT_TEXT = "Изменить текст"
+BTN_ADM_AD_EDIT_TARGET = "Изменить лимит"
+ADM_AD_SAVED = "Реклама сохранена."
+ADM_AD_DELETED = "Реклама удалена."
+ADM_AD_NEED_LANG = "Выберите хотя бы один язык."
+ADM_AD_INVALID_TARGET = "Введите целое число больше 0."
 ADM_LIMITS_TITLE = "Лимиты тарифов"
 ADM_LIMIT_LABEL_BASIC_SCENARIOS = "Базовый: сценарии"
 ADM_LIMIT_LABEL_BASIC_REPLIES = "Базовый: автоответы/мес"
@@ -156,6 +176,8 @@ BTN_HELP_REPEAT = "Повторные ответы"
 BTN_HELP_DAYS = "Настройка дней"
 BTN_HELP_SHIFTS = "Временные смены"
 BTN_HELP_MULTIPLE = "Множественные сценарии"
+BTN_HELP_PREMIUM = "⭐ Премиум ⭐"
+BTN_HELP_SIGNATURE = "Подпись бота"
 
 HELP_BASICS = (
     "<b>Что это за бот</b>\n\n"
@@ -244,6 +266,42 @@ HELP_MULTIPLE = (
     "- третий с другим текстом и другой паузой.\n\n"
     "Но одновременно включен может быть только один сценарий, чтобы правила не конфликтовали."
 )
+
+HELP_SIGNATURE = (
+    "<b>Подпись бота</b>\n\n"
+    "Иногда в конце автоответа (после линии <code>-----------</code>) может появляться "
+    "короткая служебная подпись — одна строка от бота.\n\n"
+    "Это не часть вашего текста сценария: клиент видит сначала ваш ответ, затем разделитель, "
+    "затем подпись.\n\n"
+    "<b>Первый</b> автоматический ответ в переписке всегда отправляется <b>без</b> подписи — "
+    "только ваш текст.\n\n"
+    "В премиум-аккаунте подпись в ответах не добавляется."
+)
+
+
+def help_premium_text(
+    *,
+    basic_scenarios: int,
+    basic_replies: int,
+    premium_scenarios: int,
+    premium_replies: int,
+) -> str:
+    return (
+        "<b>⭐ Премиум ⭐</b>\n\n"
+        "Премиум снимает ограничения базового тарифа и отключает подпись в конце ответов.\n\n"
+        "<b>Сравнение лимитов</b>\n"
+        "<pre>"
+        f"          Базовый   Премиум\n"
+        f"Сценарии      {basic_scenarios:>5}   {premium_scenarios:>5}\n"
+        f"Ответов/мес   {basic_replies:>5}   {premium_replies:>5}"
+        "</pre>\n\n"
+        "<b>Что даёт премиум</b>\n\n"
+        "· больше сценариев и автоответов в месяц;\n"
+        "· без рекламной подписи в ответах;\n"
+        "· первый ответ в чате по-прежнему только ваш текст.\n\n"
+        "Оформить можно в разделе «Мой аккаунт» → «Купить премиум» (Telegram Stars)."
+    )
+
 
 # --- Список автоответчиков ---
 

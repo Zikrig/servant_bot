@@ -13,6 +13,7 @@ from config.i18n import (
     load_locale,
     normalize_locale,
 )
+from src.ads import AD_LANGUAGES
 from src.subscription import LIMIT_SETTING_KEYS, PREMIUM_PRODUCTS, is_premium, parse_premium_end
 
 ADMIN_LIMIT_LABEL_ATTRS: dict[str, str] = {
@@ -171,25 +172,34 @@ class PanelRenderer:
         user: dict,
     ) -> str:
         if reason == "scenarios":
-            intro = self.t.PREMIUM_PROMO_SCENARIOS
+            title = self.t.PREMIUM_PROMO_SCENARIOS
+            subtitle = self.t.PREMIUM_PROMO_SUBTITLE_SCENARIOS
         elif is_premium(user):
-            intro = self.t.PREMIUM_PROMO_REPLIES_PREMIUM_TIER
+            title = self.t.PREMIUM_PROMO_REPLIES_PREMIUM_TIER
+            subtitle = self.t.PREMIUM_PROMO_SUBTITLE_REPLIES_PREMIUM
         else:
-            intro = self.t.PREMIUM_PROMO_REPLIES
+            title = self.t.PREMIUM_PROMO_REPLIES
+            subtitle = self.t.PREMIUM_PROMO_SUBTITLE_REPLIES
         table = "\n".join(
             [
-                self.t.PREMIUM_PROMO_TABLE_HEADER,
-                self.t.PREMIUM_PROMO_ROW_SCENARIOS.format(
+                self.t.PREMIUM_PROMO_TABLE_HEAD,
+                self.t.PREMIUM_PROMO_TABLE_SCENARIOS.format(
                     basic=limits_config["basic_max_scenarios"],
                     premium=limits_config["premium_max_scenarios"],
                 ),
-                self.t.PREMIUM_PROMO_ROW_REPLIES.format(
+                self.t.PREMIUM_PROMO_TABLE_REPLIES.format(
                     basic=limits_config["basic_max_replies_per_month"],
                     premium=limits_config["premium_max_replies_per_month"],
                 ),
             ]
         )
-        return f"{intro}\n\n{table}"
+        return (
+            f"<b>{html.escape(title)}</b>\n"
+            f"{html.escape(subtitle)}\n\n"
+            f"<b>{html.escape(self.t.PREMIUM_PROMO_TABLE_TITLE)}</b>\n"
+            f"<pre>{table}</pre>\n\n"
+            f"<i>{html.escape(self.t.PREMIUM_PROMO_TABLE_NOTE)}</i>"
+        )
 
     def build_premium_promo_markup(self, *, show_main_menu: bool, show_buy: bool) -> dict:
         rows: list[list[dict]] = []
@@ -207,8 +217,92 @@ class PanelRenderer:
             "inline_keyboard": [
                 [{"text": self.t.BTN_ADM_LANGUAGE_LINKS, "callback_data": "adm:links"}],
                 [{"text": self.t.BTN_ADM_LIMITS, "callback_data": "adm:limits"}],
+                [{"text": self.t.BTN_ADM_ADS, "callback_data": "adm:ads"}],
             ]
         }
+
+    def _ad_lang_flags(self, languages: list[str]) -> str:
+        return ", ".join(LOCALE_EMOJI.get(code, code) for code in AD_LANGUAGES if code in languages) or "—"
+
+    def _ad_preview(self, text: str, *, max_len: int = 48) -> str:
+        one_line = " ".join((text or "").split())
+        if len(one_line) <= max_len:
+            return one_line
+        return one_line[: max_len - 1] + "…"
+
+    def build_admin_ads_text(self, ads: list[dict]) -> str:
+        lines = [self.t.ADM_ADS_TITLE, ""]
+        if not ads:
+            lines.append(self.t.ADM_ADS_EMPTY)
+        else:
+            for ad in ads:
+                lines.append(
+                    self.t.ADM_AD_LINE.format(
+                        id=ad["id"],
+                        sent=ad["sent_count"],
+                        target=ad["target_sends"],
+                        langs=self._ad_lang_flags(ad["languages"]),
+                        preview=self._ad_preview(ad["body_text"]),
+                    )
+                )
+        return "\n".join(lines)
+
+    def build_admin_ads_markup(self, ads: list[dict]) -> dict:
+        rows: list[list[dict]] = []
+        for ad in ads:
+            rows.append(
+                [
+                    {
+                        "text": f"#{ad['id']} {ad['sent_count']}/{ad['target_sends']}",
+                        "callback_data": f"adm:ad:edit:{ad['id']}",
+                    }
+                ]
+            )
+        rows.append([{"text": self.t.BTN_ADM_AD_ADD, "callback_data": "adm:ad:new"}])
+        rows.append([{"text": self.t.BTN_BACK, "callback_data": "adm:menu"}])
+        return {"inline_keyboard": rows}
+
+    def build_admin_ad_edit_text(self, draft: dict) -> str:
+        ad_id = draft.get("id")
+        title = self.t.ADM_AD_EDIT_TITLE.format(id=ad_id) if ad_id else self.t.BTN_ADM_AD_ADD
+        preview = self._ad_preview(draft.get("body_text") or self.t.PLACEHOLDER_NOT_SET, max_len=120)
+        return (
+            f"{title}\n\n"
+            f"{self.t.ADM_AD_FIELD_TEXT.format(preview=preview)}\n"
+            f"{self.t.ADM_AD_FIELD_TARGET.format(target=draft.get('target_sends') or '—')}\n\n"
+            f"{self.t.ADM_AD_FIELD_LANGS}"
+        )
+
+    def build_admin_ad_lang_rows(self, selected: set[str]) -> list[list[dict]]:
+        rows: list[list[dict]] = []
+        for code in AD_LANGUAGES:
+            marker = "🟢" if code in selected else "🔴"
+            emoji = LOCALE_EMOJI[code]
+            rows.append(
+                [
+                    {
+                        "text": f"{marker} {emoji} {self._language_name(code)}",
+                        "callback_data": f"adm:adlang:{code}",
+                    }
+                ]
+            )
+        return rows
+
+    def build_admin_ad_edit_markup(self, draft: dict) -> dict:
+        selected = set(draft.get("languages") or [])
+        rows = self.build_admin_ad_lang_rows(selected)
+        rows.extend(
+            [
+                [{"text": self.t.BTN_ADM_AD_EDIT_TEXT, "callback_data": "adm:ad:field:text"}],
+                [{"text": self.t.BTN_ADM_AD_EDIT_TARGET, "callback_data": "adm:ad:field:target"}],
+                [{"text": self.t.BTN_ADM_AD_SAVE, "callback_data": "adm:ad:save"}],
+            ]
+        )
+        if draft.get("id"):
+            rows.append([{"text": self.t.BTN_ADM_AD_DELETE, "callback_data": f"adm:ad:del:{draft['id']}"}])
+        back = "adm:ads" if draft.get("id") else "adm:menu"
+        rows.append([{"text": self.t.BTN_BACK, "callback_data": back}])
+        return {"inline_keyboard": rows}
 
     def _admin_limit_label(self, key: str) -> str:
         attr = ADMIN_LIMIT_LABEL_ATTRS.get(key, key)
@@ -418,11 +512,20 @@ class PanelRenderer:
                 [{"text": self.t.BTN_HELP_DAYS, "callback_data": "help:days"}],
                 [{"text": self.t.BTN_HELP_SHIFTS, "callback_data": "help:shifts"}],
                 [{"text": self.t.BTN_HELP_MULTIPLE, "callback_data": "help:multiple"}],
+                [{"text": self.t.BTN_HELP_PREMIUM, "callback_data": "help:premium"}],
+                [{"text": self.t.BTN_HELP_SIGNATURE, "callback_data": "help:signature"}],
                 [{"text": self.t.BTN_BACK, "callback_data": "menu:main"}],
             ]
         }
 
-    def build_help_article_text(self, topic: str) -> str:
+    def build_help_article_text(self, topic: str, *, limits_config: dict[str, int] | None = None) -> str:
+        if topic == "premium" and limits_config is not None:
+            return self.t.help_premium_text(
+                basic_scenarios=limits_config["basic_max_scenarios"],
+                basic_replies=limits_config["basic_max_replies_per_month"],
+                premium_scenarios=limits_config["premium_max_scenarios"],
+                premium_replies=limits_config["premium_max_replies_per_month"],
+            )
         articles = {
             "basics": self.t.HELP_BASICS,
             "setup": self.t.HELP_SETUP,
@@ -431,6 +534,7 @@ class PanelRenderer:
             "days": self.t.help_days_text(),
             "shifts": self.t.help_shifts_text(),
             "multiple": self.t.HELP_MULTIPLE,
+            "signature": self.t.HELP_SIGNATURE,
         }
         return articles.get(topic, self.t.HELP_MENU_TITLE)
 
@@ -665,7 +769,9 @@ class PanelRenderer:
 
     @staticmethod
     def panel_parse_mode(current_view: str, *, step: str | None = None, draft: dict | None = None, editing: bool = False) -> str | None:
-        if current_view == "scenario_card":
+        if current_view in {"scenario_card", "premium_promo"}:
+            return "HTML"
+        if current_view.startswith("help_"):
             return "HTML"
         if current_view != "wizard":
             return None

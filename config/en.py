@@ -59,7 +59,10 @@ ACCOUNT_USAGE = "Auto-replies this month: {used} / {limit}"
 BTN_BUY_PREMIUM = "Buy premium"
 BTN_PURCHASE_HISTORY = "Purchase history"
 BUY_PREMIUM_TITLE = "Buy premium"
-BUY_PREMIUM_BODY = "Pay with Telegram Stars. Time stacks on your current premium."
+BUY_PREMIUM_BODY = (
+    "Pay with Telegram Stars. Time stacks on your current premium.\n\n"
+    "Premium: higher limits, no ads, and no signature at the end of replies."
+)
 PAY_1D = "1 day — 1 ⭐"
 PAY_14D = "2 weeks — 99 ⭐"
 PAY_30D = "1 month — 149 ⭐"
@@ -79,24 +82,41 @@ PURCHASES_TITLE = "Purchase history"
 PURCHASES_EMPTY = "No purchases yet."
 PURCHASE_LINE = "{date} · {stars} ⭐"
 PAYMENT_SUCCESS = "Premium active until {date}. Thank you!"
-PREMIUM_PROMO_SCENARIOS = (
-    "Scenario limit reached. Get a premium account to lift the restrictions."
-)
-PREMIUM_PROMO_REPLIES = (
-    "Monthly auto-reply limit reached. No reply was sent to the customer. "
-    "Get premium to increase your limits."
-)
-PREMIUM_PROMO_REPLIES_PREMIUM_TIER = (
-    "Monthly auto-reply limit reached on Premium. No reply was sent to the customer."
-)
-PREMIUM_PROMO_TABLE_HEADER = "Plan limits:"
-PREMIUM_PROMO_ROW_SCENARIOS = "Scenarios: {basic} → {premium}"
-PREMIUM_PROMO_ROW_REPLIES = "Auto-replies per month: {basic} → {premium}"
+PREMIUM_PROMO_SCENARIOS = "Scenario limit reached"
+PREMIUM_PROMO_REPLIES = "Monthly auto-reply limit reached"
+PREMIUM_PROMO_REPLIES_PREMIUM_TIER = "Monthly auto-reply limit reached on Premium"
+PREMIUM_PROMO_SUBTITLE_SCENARIOS = "Get premium to lift the restrictions."
+PREMIUM_PROMO_SUBTITLE_REPLIES = "No reply was sent to the customer. Premium increases limits."
+PREMIUM_PROMO_SUBTITLE_REPLIES_PREMIUM = "No reply was sent to the customer."
+PREMIUM_PROMO_TABLE_TITLE = "Plan comparison"
+PREMIUM_PROMO_TABLE_HEAD = "          Basic   Premium"
+PREMIUM_PROMO_TABLE_SCENARIOS = "Scenarios      {basic:>5}   {premium:>5}"
+PREMIUM_PROMO_TABLE_REPLIES = "Replies/mo      {basic:>5}   {premium:>5}"
+PREMIUM_PROMO_TABLE_NOTE = "Premium: no ads and no signature in replies."
 BTN_MAIN_MENU = "Main menu"
 
-ADM_WELCOME = "Welcome, admin! What would you like to do?"
+ADM_WELCOME = "Welcome, admin! Anything you need?"
 BTN_ADM_LANGUAGE_LINKS = "Language links"
 BTN_ADM_LIMITS = "Limits"
+BTN_ADM_ADS = "Ads"
+ADM_ADS_TITLE = "Ad campaigns"
+ADM_ADS_EMPTY = "No ad campaigns yet."
+ADM_AD_LINE = "#{id} · {sent}/{target} · {langs}\n{preview}"
+BTN_ADM_AD_ADD = "➕ Add ad"
+ADM_AD_EDIT_TITLE = "Ad #{id}"
+ADM_AD_FIELD_TEXT = "Text: {preview}"
+ADM_AD_FIELD_TARGET = "Target sends: {target}"
+ADM_AD_FIELD_LANGS = "Languages (tap to toggle):"
+ADM_AD_PROMPT_TEXT = "Send the ad text (shown after the separator in replies):"
+ADM_AD_PROMPT_TARGET = "Enter target number of sends (integer > 0):"
+BTN_ADM_AD_SAVE = "Save"
+BTN_ADM_AD_DELETE = "Delete"
+BTN_ADM_AD_EDIT_TEXT = "Edit text"
+BTN_ADM_AD_EDIT_TARGET = "Edit target"
+ADM_AD_SAVED = "Ad saved."
+ADM_AD_DELETED = "Ad deleted."
+ADM_AD_NEED_LANG = "Select at least one language."
+ADM_AD_INVALID_TARGET = "Enter an integer greater than 0."
 ADM_LIMITS_TITLE = "Plan limits"
 ADM_LIMIT_LABEL_BASIC_SCENARIOS = "Basic: scenarios"
 ADM_LIMIT_LABEL_BASIC_REPLIES = "Basic: replies/month"
@@ -156,6 +176,8 @@ BTN_HELP_REPEAT = "Repeat replies"
 BTN_HELP_DAYS = "Day schedule"
 BTN_HELP_SHIFTS = "Time shifts"
 BTN_HELP_MULTIPLE = "Multiple scenarios"
+BTN_HELP_PREMIUM = "⭐ Premium ⭐"
+BTN_HELP_SIGNATURE = "Bot signature"
 
 HELP_BASICS = (
     "<b>What this bot is</b>\n\n"
@@ -244,6 +266,42 @@ HELP_MULTIPLE = (
     "- a third with different text and a different pause.\n\n"
     "Only one scenario can be enabled at a time so rules don't conflict."
 )
+
+HELP_SIGNATURE = (
+    "<b>Bot signature</b>\n\n"
+    "Sometimes the end of an auto-reply (after a <code>-----------</code> line) may include "
+    "a short service signature — one line from the bot.\n\n"
+    "It is not part of your scenario text: the client sees your reply first, then the separator, "
+    "then the signature.\n\n"
+    "The <b>first</b> automatic reply in a chat is always sent <b>without</b> a signature — "
+    "only your text.\n\n"
+    "Premium accounts do not get a signature in replies."
+)
+
+
+def help_premium_text(
+    *,
+    basic_scenarios: int,
+    basic_replies: int,
+    premium_scenarios: int,
+    premium_replies: int,
+) -> str:
+    return (
+        "<b>⭐ Premium ⭐</b>\n\n"
+        "Premium lifts basic limits and removes the signature at the end of replies.\n\n"
+        "<b>Limit comparison</b>\n"
+        "<pre>"
+        f"          Basic   Premium\n"
+        f"Scenarios      {basic_scenarios:>5}   {premium_scenarios:>5}\n"
+        f"Replies/mo      {basic_replies:>5}   {premium_replies:>5}"
+        "</pre>\n\n"
+        "<b>Premium includes</b>\n\n"
+        "· more scenarios and monthly auto-replies;\n"
+        "· no promotional signature in replies;\n"
+        "· the first reply in a chat is still only your text.\n\n"
+        "Buy it under «My account» → «Buy premium» (Telegram Stars)."
+    )
+
 
 # --- Auto-reply list ---
 

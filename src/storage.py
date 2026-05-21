@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import json
+import random
 from typing import Any
 
 import aiosqlite
 
 from config.i18n import normalize_locale
 
+from src.ads import AD_LANGUAGES, normalize_ad_languages
 from src.subscription import DEFAULT_LIMITS, DEFAULT_PREMIUM_END
 
 
@@ -759,7 +761,7 @@ class Storage:
                        s.hot_pause_minutes, s.use_weekend_rules, s.weekend_days, s.extra_holidays,
                        s.active_day_mode, s.use_work_hours, s.work_start, s.work_end, s.template_code,
                        s.is_enabled, u.telegram_user_id AS owner_telegram_id,
-                       u.timezone_offset_minutes, u.premium_end
+                       u.timezone_offset_minutes, u.premium_end, u.language
                 FROM conversation_state cs
                 JOIN scenarios s ON s.id = cs.scenario_id
                 JOIN users u ON u.id = cs.owner_user_id
@@ -781,4 +783,121 @@ class Storage:
                 item["extra_holidays"] = self._loads_json(item.get("extra_holidays"), [])
                 result.append(item)
             return result
+
+    @staticmethod
+    def _ad_from_row(row: aiosqlite.Row | dict | None) -> dict | None:
+        if row is None:
+            return None
+        item = dict(row)
+        item["is_active"] = bool(item.get("is_active"))
+        item["languages"] = normalize_ad_languages(Storage._loads_json(item.get("languages"), []))
+        return item
+
+    async def list_ads(self) -> list[dict]:
+        async with aiosqlite.connect(self.db_path) as conn:
+            conn.row_factory = aiosqlite.Row
+            rows = await self._fetchall(
+                conn,
+                "SELECT * FROM ads ORDER BY id DESC",
+            )
+            return [self._ad_from_row(row) for row in rows if row]
+
+    async def get_ad(self, ad_id: int) -> dict | None:
+        async with aiosqlite.connect(self.db_path) as conn:
+            conn.row_factory = aiosqlite.Row
+            row = await self._fetchone(conn, "SELECT * FROM ads WHERE id = ?", (ad_id,))
+            return self._ad_from_row(row)
+
+    async def create_ad(self, *, body_text: str, target_sends: int, languages: list[str]) -> int:
+        langs = normalize_ad_languages(languages)
+        async with aiosqlite.connect(self.db_path) as conn:
+            cur = await conn.execute(
+                """
+                INSERT INTO ads (body_text, target_sends, languages)
+                VALUES (?, ?, ?)
+                """,
+                (body_text.strip(), int(target_sends), json.dumps(langs, ensure_ascii=False)),
+            )
+            await conn.commit()
+            return int(cur.lastrowid)
+
+    async def update_ad(
+        self,
+        ad_id: int,
+        *,
+        body_text: str | None = None,
+        target_sends: int | None = None,
+        languages: list[str] | None = None,
+        is_active: bool | None = None,
+    ) -> bool:
+        ad = await self.get_ad(ad_id)
+        if not ad:
+            return False
+        payload = {
+            "body_text": body_text.strip() if body_text is not None else ad["body_text"],
+            "target_sends": int(target_sends) if target_sends is not None else ad["target_sends"],
+            "languages": json.dumps(
+                normalize_ad_languages(languages) if languages is not None else ad["languages"],
+                ensure_ascii=False,
+            ),
+            "is_active": int(is_active) if is_active is not None else int(ad["is_active"]),
+        }
+        async with aiosqlite.connect(self.db_path) as conn:
+            await conn.execute(
+                """
+                UPDATE ads
+                SET body_text = ?, target_sends = ?, languages = ?, is_active = ?,
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE id = ?
+                """,
+                (
+                    payload["body_text"],
+                    payload["target_sends"],
+                    payload["languages"],
+                    payload["is_active"],
+                    ad_id,
+                ),
+            )
+            await conn.commit()
+        return True
+
+    async def delete_ad(self, ad_id: int) -> bool:
+        async with aiosqlite.connect(self.db_path) as conn:
+            cur = await conn.execute("DELETE FROM ads WHERE id = ?", (ad_id,))
+            await conn.commit()
+            return cur.rowcount > 0
+
+    async def pick_random_ad_for_locale(self, locale: str) -> dict | None:
+        code = normalize_locale(locale)
+        if code not in AD_LANGUAGES:
+            code = "en"
+        async with aiosqlite.connect(self.db_path) as conn:
+            conn.row_factory = aiosqlite.Row
+            rows = await self._fetchall(
+                conn,
+                """
+                SELECT * FROM ads
+                WHERE is_active = 1 AND sent_count < target_sends
+                """,
+            )
+        candidates = []
+        for row in rows:
+            ad = self._ad_from_row(row)
+            if ad and code in ad["languages"]:
+                candidates.append(ad)
+        if not candidates:
+            return None
+        return random.choice(candidates)
+
+    async def increment_ad_sent(self, ad_id: int) -> None:
+        async with aiosqlite.connect(self.db_path) as conn:
+            await conn.execute(
+                """
+                UPDATE ads
+                SET sent_count = sent_count + 1, updated_at = CURRENT_TIMESTAMP
+                WHERE id = ? AND sent_count < target_sends
+                """,
+                (ad_id,),
+            )
+            await conn.commit()
 
