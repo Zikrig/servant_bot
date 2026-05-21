@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import html
+import re
 
 
 def _utf16_units(char: str) -> int:
@@ -87,6 +88,14 @@ def entities_to_html(text: str, entities: list[dict]) -> str:
         event_index += 1
 
     return "".join(parts)
+
+
+def html_to_plain(text: str) -> str:
+    if not text:
+        return ""
+    plain = re.sub(r"<br\s*/?>", "\n", text, flags=re.IGNORECASE)
+    plain = re.sub(r"<[^>]+>", "", plain)
+    return html.unescape(plain)
 
 
 def message_to_html(message: dict) -> str:

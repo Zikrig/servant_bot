@@ -20,6 +20,15 @@ class TelegramApiError(RuntimeError):
         text = self.description.lower()
         return "message to edit not found" in text or "message can't be edited" in text
 
+    def is_unparseable_entities(self) -> bool:
+        text = self.description.lower()
+        return (
+            "can't parse entities" in text
+            or "unsupported start tag" in text
+            or "can't find end tag" in text
+            or "entity" in text and "parse" in text
+        )
+
 
 class TelegramClient:
     def __init__(self, *, api_base: str, bot_token: str) -> None:
@@ -30,8 +39,11 @@ class TelegramClient:
     async def call(self, method: str, payload: dict[str, Any]) -> dict[str, Any]:
         async with httpx.AsyncClient(timeout=20) as client:
             response = await client.post(f"{self.base_url}/{method}", json=payload)
-            response.raise_for_status()
-            body = response.json()
+            try:
+                body = response.json()
+            except ValueError:
+                response.raise_for_status()
+                raise
         if not body.get("ok"):
             raise TelegramApiError(method, body)
         return body["result"]
@@ -53,10 +65,13 @@ class TelegramClient:
                 data=data,
                 files={"document": (filename, text.encode("utf-8"), "text/plain")},
             )
-            response.raise_for_status()
-            body = response.json()
+            try:
+                body = response.json()
+            except ValueError:
+                response.raise_for_status()
+                raise
         if not body.get("ok"):
-            raise RuntimeError(f"Telegram API error for sendDocument: {body}")
+            raise TelegramApiError("sendDocument", body)
         return body["result"]
 
     async def delete_message(self, chat_id: int, message_id: int) -> None:

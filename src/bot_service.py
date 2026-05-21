@@ -38,7 +38,7 @@ from src.subscription import (
     tier_limits,
 )
 from src.telegram_client import TelegramApiError, TelegramClient
-from src.telegram_text import message_to_html
+from src.telegram_text import html_to_plain, message_to_html
 
 # Message id from the active callback — edit the message the user tapped, not a stale panel.
 _callback_panel_message_id: ContextVar[int | None] = ContextVar("_callback_panel_message_id", default=None)
@@ -1506,73 +1506,129 @@ class BotService:
                         return False
         return True
 
+    async def _send_scheduled_auto_reply(
+        self,
+        *,
+        chat_id: int,
+        text: str,
+        business_connection_id: str | None,
+    ) -> dict:
+        try:
+            return await self.telegram.send_message(
+                chat_id,
+                text,
+                business_connection_id=business_connection_id,
+                parse_mode="HTML",
+            )
+        except TelegramApiError as exc:
+            if not exc.is_unparseable_entities():
+                raise
+            self.logger.warning(
+                "Scheduled auto-reply HTML parse failed for chat_id=%s, retrying as plain text: %s",
+                chat_id,
+                exc.description,
+            )
+            return await self.telegram.send_message(
+                chat_id,
+                html_to_plain(text),
+                business_connection_id=business_connection_id,
+            )
+
+    async def _drop_scheduled_auto_reply(self, item: dict, *, reason: str) -> None:
+        self.logger.warning(
+            "Dropping scheduled auto-reply for chat_id=%s scenario_id=%s connection=%s: %s",
+            item.get("chat_id"),
+            item.get("scenario_id"),
+            item.get("business_connection_id"),
+            reason,
+        )
+        await self.storage.clear_waiting_reply(
+            chat_id=item["chat_id"],
+            owner_user_id=item["owner_user_id"],
+        )
+
     async def run_scheduler_loop(self, poll_seconds: int) -> None:
         while True:
             now = self._utc_now()
             try:
                 due_items = await self.storage.list_due_conversations(self._to_iso(now))
                 for item in due_items:
-                    last_customer = self._from_iso(item.get("last_customer_message_at"))
-                    last_owner = self._from_iso(item.get("last_owner_message_at"))
-                    if last_customer and last_owner and last_owner >= last_customer:
-                        await self.storage.clear_waiting_reply(chat_id=item["chat_id"], owner_user_id=item["owner_user_id"])
-                        continue
-                    tz_user = {
-                        "timezone_offset_minutes": item.get("timezone_offset_minutes"),
-                        "premium_end": item.get("premium_end"),
-                    }
-                    if not self._scenario_allows_time(item, now, user=tz_user):
-                        await self.storage.clear_waiting_reply(chat_id=item["chat_id"], owner_user_id=item["owner_user_id"])
-                        continue
-                    if not (item.get("reply_text") or "").strip():
-                        self.logger.info(
-                            "Dropping scheduled auto-reply because scenario_id=%s has empty reply_text. chat_id=%s connection=%s",
-                            item["scenario_id"],
-                            item["chat_id"],
-                            item.get("business_connection_id"),
+                    try:
+                        last_customer = self._from_iso(item.get("last_customer_message_at"))
+                        last_owner = self._from_iso(item.get("last_owner_message_at"))
+                        if last_customer and last_owner and last_owner >= last_customer:
+                            await self.storage.clear_waiting_reply(
+                                chat_id=item["chat_id"],
+                                owner_user_id=item["owner_user_id"],
+                            )
+                            continue
+                        tz_user = {
+                            "timezone_offset_minutes": item.get("timezone_offset_minutes"),
+                            "premium_end": item.get("premium_end"),
+                        }
+                        if not self._scenario_allows_time(item, now, user=tz_user):
+                            await self.storage.clear_waiting_reply(
+                                chat_id=item["chat_id"],
+                                owner_user_id=item["owner_user_id"],
+                            )
+                            continue
+                        if not (item.get("reply_text") or "").strip():
+                            self.logger.info(
+                                "Dropping scheduled auto-reply because scenario_id=%s has empty reply_text. chat_id=%s connection=%s",
+                                item["scenario_id"],
+                                item["chat_id"],
+                                item.get("business_connection_id"),
+                            )
+                            await self.storage.clear_waiting_reply(
+                                chat_id=item["chat_id"],
+                                owner_user_id=item["owner_user_id"],
+                            )
+                            continue
+                        if not await self._can_send_monthly_reply(int(item["owner_user_id"]), tz_user):
+                            await self._notify_reply_limit_exceeded(item)
+                            await self.storage.clear_waiting_reply(
+                                chat_id=item["chat_id"],
+                                owner_user_id=item["owner_user_id"],
+                            )
+                            continue
+                        owner_user = {
+                            "language": item.get("language"),
+                            "premium_end": item.get("premium_end"),
+                        }
+                        is_first_reply = not bool(item.get("last_bot_reply_at"))
+                        outgoing_text, ad_id = await compose_outgoing_reply(
+                            self.storage,
+                            reply_text=item["reply_text"],
+                            owner_user=owner_user,
+                            is_first_reply_in_chat=is_first_reply,
                         )
-                        await self.storage.clear_waiting_reply(chat_id=item["chat_id"], owner_user_id=item["owner_user_id"])
-                        continue
-                    if not await self._can_send_monthly_reply(int(item["owner_user_id"]), tz_user):
-                        await self._notify_reply_limit_exceeded(item)
-                        await self.storage.clear_waiting_reply(
+                        sent = await self._send_scheduled_auto_reply(
+                            chat_id=item["chat_id"],
+                            text=outgoing_text,
+                            business_connection_id=item.get("business_connection_id"),
+                        )
+                        if ad_id is not None:
+                            await self.storage.increment_ad_sent(ad_id)
+                        await self.storage.increment_monthly_reply_count(
+                            int(item["owner_user_id"]),
+                            month_key_for_user(tz_user, now=now),
+                        )
+                        await self.storage.mark_bot_replied(
                             chat_id=item["chat_id"],
                             owner_user_id=item["owner_user_id"],
+                            replied_at=self._to_iso(now),
+                            message_id=sent.get("message_id"),
                         )
-                        continue
-                    owner_user = {
-                        "language": item.get("language"),
-                        "premium_end": item.get("premium_end"),
-                    }
-                    is_first_reply = not bool(item.get("last_bot_reply_at"))
-                    outgoing_text, ad_id = await compose_outgoing_reply(
-                        self.storage,
-                        reply_text=item["reply_text"],
-                        owner_user=owner_user,
-                        is_first_reply_in_chat=is_first_reply,
-                    )
-                    sent = await self.telegram.send_message(
-                        item["chat_id"],
-                        outgoing_text,
-                        business_connection_id=item.get("business_connection_id"),
-                        parse_mode="HTML",
-                    )
-                    if ad_id is not None:
-                        await self.storage.increment_ad_sent(ad_id)
-                    await self.storage.increment_monthly_reply_count(
-                        int(item["owner_user_id"]),
-                        month_key_for_user(tz_user, now=now),
-                    )
-                    await self.storage.mark_bot_replied(
-                        chat_id=item["chat_id"],
-                        owner_user_id=item["owner_user_id"],
-                        replied_at=self._to_iso(now),
-                        message_id=sent.get("message_id"),
-                    )
+                    except TelegramApiError as exc:
+                        await self._drop_scheduled_auto_reply(item, reason=exc.description)
+                    except Exception as exc:  # noqa: BLE001
+                        self.logger.exception(
+                            "Scheduled auto-reply failed for chat_id=%s: %s",
+                            item.get("chat_id"),
+                            exc,
+                        )
             except asyncio.CancelledError:
                 raise
-            except Exception as exc:  # noqa: BLE001
-                self.logger.exception("Scheduler iteration failed: %s", exc)
             await asyncio.sleep(max(3, poll_seconds))
 
     async def handle_callback(self, callback_query: dict) -> None:

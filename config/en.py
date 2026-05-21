@@ -260,8 +260,12 @@ HELP_BASICS = (
 
 HELP_SETUP = (
     "<b>How to set up the bot</b>\n\n"
+    "In chat automation, look for <b>@answering_robot</b>.\n\n"
     "1. Open Settings → My Account → Chat automation.\n"
-    "2. Select this bot.\n"
+    "2. Select the bot <b>@answering_robot</b>.\n\n"
+    "<b>IMPORTANT:</b> set the bot's message access levels (message management) "
+    "<b>before</b> you tap Add. Because of a Telegram bug, these permission levels cannot be changed "
+    "after the bot is connected. If they are wrong, tap Remove bot at the bottom and set it up again.\n\n"
     "3. Choose which chats it should act in: all, specific ones, or all except some.\n"
     "4. Go to the permissions section at the bottom.\n"
     "5. Tap message management and make sure all checkboxes are enabled.\n"

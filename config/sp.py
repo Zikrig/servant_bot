@@ -262,8 +262,12 @@ HELP_BASICS = (
 
 HELP_SETUP = (
     "<b>Cómo configurar el bot</b>\n\n"
+    "En la automatización de chats busque el bot <b>@answering_robot</b>.\n\n"
     "1. Abra Ajustes → Mi cuenta → Automatización de chats.\n"
-    "2. Elija este bot.\n"
+    "2. Elija el bot <b>@answering_robot</b>.\n\n"
+    "<b>OBLIGATORIO:</b> configure los permisos del bot para mensajes (gestión de mensajes) "
+    "<b>antes</b> de pulsar «Añadir». Por un fallo de Telegram, ahora no se pueden cambiar esos "
+    "niveles de acceso después de conectarlo. Si están mal, pulse «Eliminar bot» abajo y vuelva a empezar.\n\n"
     "3. Indique en qué conversaciones debe actuar: todas, concretas o todas excepto algunas.\n"
     "4. Vaya abajo a la sección de permisos.\n"
     "5. Pulse en gestión de mensajes y compruebe que todas las casillas estén marcadas.\n"
