@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import html
+from datetime import datetime
 
 from config.i18n import (
     DEFAULT_LOCALE,
@@ -12,6 +13,7 @@ from config.i18n import (
     load_locale,
     normalize_locale,
 )
+from src.subscription import PREMIUM_PRODUCTS, is_premium, parse_premium_end
 
 
 class PanelRenderer:
@@ -114,10 +116,12 @@ class PanelRenderer:
         return self.t.MAIN_GREETING
 
     def build_main_menu_markup(self, scenario_count: int, *, single_scenario_id: int | None = None) -> dict:
+        account_row = [{"text": self.t.BTN_MY_ACCOUNT, "callback_data": "menu:account"}]
         if scenario_count == 0:
             return {
                 "inline_keyboard": [
                     [{"text": self.t.BTN_START, "callback_data": "auto:add"}],
+                    account_row,
                     [{"text": self.t.BTN_SETTINGS, "callback_data": "menu:settings"}],
                 ]
             }
@@ -127,6 +131,7 @@ class PanelRenderer:
                     [{"text": self.t.BTN_SCENARIO, "callback_data": f"sc:view:{single_scenario_id}"}],
                     [{"text": self.t.BTN_NEW_SCENARIO, "callback_data": "auto:add"}],
                     [{"text": self.t.BTN_HOW_IT_WORKS, "callback_data": "menu:help"}],
+                    account_row,
                     [{"text": self.t.BTN_SETTINGS, "callback_data": "menu:settings"}],
                 ]
             }
@@ -134,9 +139,84 @@ class PanelRenderer:
             "inline_keyboard": [
                 [{"text": self.t.BTN_AUTORESPONDERS, "callback_data": "menu:auto"}],
                 [{"text": self.t.BTN_HOW_IT_WORKS, "callback_data": "menu:help"}],
+                account_row,
                 [{"text": self.t.BTN_SETTINGS, "callback_data": "menu:settings"}],
             ]
         }
+
+    @staticmethod
+    def _format_display_date(value: str) -> str:
+        try:
+            dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+            return dt.strftime("%d.%m.%Y")
+        except ValueError:
+            raw = str(value)[:10]
+            try:
+                return datetime.strptime(raw, "%Y-%m-%d").strftime("%d.%m.%Y")
+            except ValueError:
+                return raw
+
+    def build_account_text(self, user: dict, *, used: int, limit: int) -> str:
+        premium_end = parse_premium_end(user.get("premium_end"))
+        if is_premium(user):
+            tier_line = self.t.ACCOUNT_TIER_PREMIUM.format(date=self._format_display_date(premium_end.isoformat()))
+        else:
+            tier_line = self.t.ACCOUNT_TIER_BASIC
+        usage_line = self.t.ACCOUNT_USAGE.format(used=used, limit=limit)
+        return f"{self.t.ACCOUNT_TITLE}\n\n{tier_line}\n{usage_line}"
+
+    def build_account_markup(self) -> dict:
+        return {
+            "inline_keyboard": [
+                [{"text": self.t.BTN_BUY_PREMIUM, "callback_data": "menu:buy_premium"}],
+                [{"text": self.t.BTN_PURCHASE_HISTORY, "callback_data": "menu:purchases:0"}],
+                [{"text": self.t.BTN_BACK, "callback_data": "menu:main"}],
+            ]
+        }
+
+    def build_buy_premium_text(self) -> str:
+        return f"{self.t.BUY_PREMIUM_TITLE}\n\n{self.t.BUY_PREMIUM_BODY}"
+
+    def build_buy_premium_markup(self) -> dict:
+        pay_labels = {
+            "1d": self.t.PAY_1D,
+            "14d": self.t.PAY_14D,
+            "30d": self.t.PAY_30D,
+            "90d": self.t.PAY_90D,
+            "365d": self.t.PAY_365D,
+        }
+        rows = [[{"text": pay_labels[p.product_id], "callback_data": f"pay:{p.product_id}"}] for p in PREMIUM_PRODUCTS]
+        rows.append([{"text": self.t.BTN_BACK, "callback_data": "menu:account"}])
+        return {"inline_keyboard": rows}
+
+    def invoice_texts_for_product(self, product_id: str) -> tuple[str, str]:
+        suffix = product_id.upper()
+        title = getattr(self.t, f"INVOICE_{suffix}_TITLE", self.t.BUY_PREMIUM_TITLE)
+        description = getattr(self.t, f"INVOICE_{suffix}_DESC", self.t.BUY_PREMIUM_BODY)
+        return title, description
+
+    def build_purchases_text(self, purchases: list[dict]) -> str:
+        lines = [self.t.PURCHASES_TITLE, ""]
+        if not purchases:
+            lines.append(self.t.PURCHASES_EMPTY)
+        else:
+            for row in purchases:
+                date_label = self._format_display_date(row.get("purchased_at", ""))
+                lines.append(self.t.PURCHASE_LINE.format(date=date_label, stars=row.get("stars_amount", 0)))
+        return "\n".join(lines)
+
+    def build_purchases_markup(self, *, page: int, total_count: int, page_size: int = 10) -> dict:
+        rows: list[list[dict]] = []
+        max_page = max(0, (total_count - 1) // page_size) if total_count else 0
+        nav: list[dict] = []
+        if page > 0:
+            nav.append({"text": "◀", "callback_data": f"menu:purchases:{page - 1}"})
+        if page < max_page:
+            nav.append({"text": "▶", "callback_data": f"menu:purchases:{page + 1}"})
+        if nav:
+            rows.append(nav)
+        rows.append([{"text": self.t.BTN_BACK, "callback_data": "menu:account"}])
+        return {"inline_keyboard": rows}
 
     def build_welcome_language_text(self) -> str:
         return WELCOME_LANGUAGE_PROMPT

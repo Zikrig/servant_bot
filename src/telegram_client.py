@@ -136,3 +136,40 @@ class TelegramClient:
 
     async def get_business_connection(self, business_connection_id: str) -> dict[str, Any]:
         return await self.call("getBusinessConnection", {"business_connection_id": business_connection_id})
+
+    async def send_invoice(
+        self,
+        chat_id: int,
+        *,
+        title: str,
+        description: str,
+        payload: str,
+        stars: int,
+    ) -> dict[str, Any]:
+        return await self.call(
+            "sendInvoice",
+            {
+                "chat_id": chat_id,
+                "title": title,
+                "description": description,
+                "payload": payload,
+                "currency": "XTR",
+                "prices": [{"label": title, "amount": int(stars)}],
+                "provider_token": "",
+            },
+        )
+
+    async def answer_pre_checkout_query(
+        self,
+        pre_checkout_query_id: str,
+        *,
+        ok: bool,
+        error_message: str | None = None,
+    ) -> None:
+        payload: dict[str, Any] = {
+            "pre_checkout_query_id": pre_checkout_query_id,
+            "ok": ok,
+        }
+        if not ok and error_message:
+            payload["error_message"] = error_message
+        await self.call("answerPreCheckoutQuery", payload)

@@ -1,0 +1,83 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta, timezone
+from typing import Any
+
+
+DEFAULT_PREMIUM_END = date(2023, 1, 1)
+
+BASIC_MAX_SCENARIOS = 2
+BASIC_MAX_REPLIES_PER_MONTH = 40
+PREMIUM_MAX_SCENARIOS = 10
+PREMIUM_MAX_REPLIES_PER_MONTH = 1000
+
+
+@dataclass(frozen=True)
+class TierLimits:
+    max_scenarios: int
+    max_replies_per_month: int
+
+
+@dataclass(frozen=True)
+class PremiumProduct:
+    product_id: str
+    days: int
+    stars: int
+
+
+PREMIUM_PRODUCTS: tuple[PremiumProduct, ...] = (
+    PremiumProduct("1d", 1, 1),
+    PremiumProduct("14d", 14, 99),
+    PremiumProduct("30d", 30, 149),
+    PremiumProduct("90d", 90, 299),
+    PremiumProduct("365d", 365, 999),
+)
+
+PRODUCTS_BY_ID = {p.product_id: p for p in PREMIUM_PRODUCTS}
+
+
+def parse_premium_end(raw: str | None) -> date:
+    if not raw:
+        return DEFAULT_PREMIUM_END
+    try:
+        return date.fromisoformat(str(raw)[:10])
+    except ValueError:
+        return DEFAULT_PREMIUM_END
+
+
+def is_premium(user: dict[str, Any]) -> bool:
+    return date.today() <= parse_premium_end(user.get("premium_end"))
+
+
+def tier_limits(user: dict[str, Any]) -> TierLimits:
+    if is_premium(user):
+        return TierLimits(PREMIUM_MAX_SCENARIOS, PREMIUM_MAX_REPLIES_PER_MONTH)
+    return TierLimits(BASIC_MAX_SCENARIOS, BASIC_MAX_REPLIES_PER_MONTH)
+
+
+def extend_premium_end(current_end: date, days: int) -> date:
+    today = date.today()
+    base = max(current_end, today) if current_end >= today else today
+    return base + timedelta(days=days)
+
+
+def month_key_for_user(user: dict[str, Any], *, now: datetime | None = None) -> str:
+    now = now or datetime.now(timezone.utc)
+    offset = user.get("timezone_offset_minutes")
+    if offset is None:
+        local = now
+    else:
+        local = now + timedelta(minutes=int(offset))
+    return f"{local.year}-{local.month:02d}"
+
+
+def invoice_payload(product_id: str) -> str:
+    return f"premium:{product_id}"
+
+
+def parse_invoice_payload(payload: str) -> str | None:
+    if not payload.startswith("premium:"):
+        return None
+    product_id = payload.removeprefix("premium:")
+    return product_id if product_id in PRODUCTS_BY_ID else None

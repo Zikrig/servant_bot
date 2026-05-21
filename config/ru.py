@@ -48,6 +48,47 @@ BTN_NEW_SCENARIO = "Новый сценарий"
 BTN_AUTORESPONDERS = "Автоответчики"
 BTN_HOW_IT_WORKS = "Как это работает"
 BTN_SETTINGS = "Настройки"
+BTN_MY_ACCOUNT = "Мой аккаунт"
+
+# --- Аккаунт и премиум ---
+
+ACCOUNT_TITLE = "Мой аккаунт"
+ACCOUNT_TIER_PREMIUM = "Тариф: Премиум (до {date})"
+ACCOUNT_TIER_BASIC = "Тариф: Базовый"
+ACCOUNT_USAGE = "Автоответов в этом месяце: {used} / {limit}"
+BTN_BUY_PREMIUM = "Купить премиум"
+BTN_PURCHASE_HISTORY = "История покупок"
+BUY_PREMIUM_TITLE = "Купить премиум"
+BUY_PREMIUM_BODY = "Оплата Telegram Stars. Срок суммируется с текущим премиумом."
+PAY_1D = "1 день — 1 ⭐"
+PAY_14D = "2 недели — 99 ⭐"
+PAY_30D = "1 месяц — 149 ⭐"
+PAY_90D = "3 месяца — 299 ⭐"
+PAY_365D = "1 год — 999 ⭐"
+INVOICE_1D_TITLE = "Премиум 1 день"
+INVOICE_1D_DESC = "Премиум на 1 день"
+INVOICE_14D_TITLE = "Премиум 2 недели"
+INVOICE_14D_DESC = "Премиум на 14 дней"
+INVOICE_30D_TITLE = "Премиум 1 месяц"
+INVOICE_30D_DESC = "Премиум на 30 дней"
+INVOICE_90D_TITLE = "Премиум 3 месяца"
+INVOICE_90D_DESC = "Премиум на 90 дней"
+INVOICE_365D_TITLE = "Премиум 1 год"
+INVOICE_365D_DESC = "Премиум на 365 дней"
+PURCHASES_TITLE = "История покупок"
+PURCHASES_EMPTY = "Покупок пока нет."
+PURCHASE_LINE = "{date} · {stars} ⭐"
+PAYMENT_SUCCESS = "Премиум активен до {date}. Спасибо за оплату!"
+LIMIT_REPLIES_BASIC = (
+    "Ваш месячный лимит автоответов исчерпан (40 в месяц на базовом тарифе). "
+    "Клиенту ответ не отправлен."
+)
+LIMIT_REPLIES_PREMIUM = (
+    "Ваш месячный лимит автоответов исчерпан (1000 в месяц на премиуме). "
+    "Клиенту ответ не отправлен."
+)
+ERR_PAYMENT_INVALID = "Некорректный платёж."
+ERR_PAYMENT_AMOUNT = "Сумма платежа не совпадает с тарифом."
 
 # --- Настройки и язык ---
 

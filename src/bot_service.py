@@ -17,6 +17,16 @@ from src.config import admin_telegram_id_set
 from src.panel_renderer import PanelRenderer
 from src.scenario_manager import ScenarioManager
 from src.storage import Storage
+from src.subscription import (
+    PRODUCTS_BY_ID,
+    extend_premium_end,
+    invoice_payload,
+    is_premium,
+    month_key_for_user,
+    parse_invoice_payload,
+    parse_premium_end,
+    tier_limits,
+)
 from src.telegram_client import TelegramClient
 from src.telegram_text import message_to_html
 
@@ -221,6 +231,21 @@ class BotService:
         elif current_view == "about":
             text = self.panel.build_about_text()
             markup = self.panel.build_about_markup()
+        elif current_view == "account":
+            limits = tier_limits(user)
+            month_key = month_key_for_user(user)
+            used = await self.storage.get_monthly_reply_count(user_id, month_key)
+            text = self.panel.build_account_text(user, used=used, limit=limits.max_replies_per_month)
+            markup = self.panel.build_account_markup()
+        elif current_view == "buy_premium":
+            text = self.panel.build_buy_premium_text()
+            markup = self.panel.build_buy_premium_markup()
+        elif current_view == "purchases":
+            page = int(state.get("active_submenu") or "0")
+            purchases = await self.storage.list_premium_purchases(user_id, page=page)
+            total = await self.storage.count_premium_purchases(user_id)
+            text = self.panel.build_purchases_text(purchases)
+            markup = self.panel.build_purchases_markup(page=page, total_count=total)
         elif current_view == "language":
             text = self.panel.build_language_menu_text(stored_language)
             markup = self.panel.build_language_menu_markup(stored_language)
@@ -308,6 +333,113 @@ class BotService:
             self.panel.t.FIRST_SCENARIO_DONE,
             reply_markup=self.panel.build_first_scenario_done_markup(),
         )
+
+    async def _can_send_monthly_reply(self, user_id: int, user: dict) -> bool:
+        limits = tier_limits(user)
+        month_key = month_key_for_user(user)
+        used = await self.storage.get_monthly_reply_count(user_id, month_key)
+        return used < limits.max_replies_per_month
+
+    async def _notify_reply_limit_exceeded(self, item: dict) -> None:
+        owner_user_id = int(item["owner_user_id"])
+        user = await self.storage.get_user_by_id(owner_user_id)
+        if not user:
+            return
+        self._sync_locale(user)
+        now_iso = self._to_iso(self._utc_now())
+        last_notify = await self.storage.get_last_limit_notify_replies_at(owner_user_id)
+        if last_notify:
+            last_dt = self._from_iso(last_notify)
+            if last_dt and self._utc_now() - last_dt < timedelta(hours=24):
+                return
+        t = self.panel.t
+        text = t.LIMIT_REPLIES_PREMIUM if is_premium(user) else t.LIMIT_REPLIES_BASIC
+        markup = None
+        if not is_premium(user):
+            markup = {
+                "inline_keyboard": [[{"text": t.BTN_BUY_PREMIUM, "callback_data": "menu:buy_premium"}]],
+            }
+        chat_id = await self.storage.get_owner_private_chat_id(owner_user_id)
+        if chat_id is None:
+            chat_id = int(item.get("owner_telegram_id") or user.get("telegram_user_id"))
+        try:
+            await self.telegram.send_message(chat_id, text, reply_markup=markup)
+            await self.storage.set_last_limit_notify_replies_at(owner_user_id, now_iso)
+        except Exception as exc:  # noqa: BLE001
+            self.logger.warning("Failed to notify owner about reply limit: %s", exc)
+
+    async def _send_premium_invoice(self, chat_id: int, product_id: str) -> None:
+        product = PRODUCTS_BY_ID.get(product_id)
+        if not product:
+            return
+        title, description = self.panel.invoice_texts_for_product(product_id)
+        await self.telegram.send_invoice(
+            chat_id,
+            title=title,
+            description=description,
+            payload=invoice_payload(product_id),
+            stars=product.stars,
+        )
+
+    async def handle_pre_checkout_query(self, pre_checkout_query: dict) -> None:
+        query_id = pre_checkout_query["id"]
+        from_user = pre_checkout_query.get("from", {})
+        telegram_user_id = from_user.get("id")
+        if telegram_user_id:
+            user = await self.storage.get_user_by_telegram_id(int(telegram_user_id))
+            if user:
+                self._sync_locale(user)
+        invoice = pre_checkout_query.get("invoice_payload", "")
+        total_amount = int(pre_checkout_query.get("total_amount", 0))
+        product_id = parse_invoice_payload(invoice)
+        t = self.panel.t
+        ok = False
+        error_message = t.ERR_PAYMENT_INVALID
+        if product_id and telegram_user_id:
+            product = PRODUCTS_BY_ID.get(product_id)
+            if product and total_amount == product.stars:
+                ok = True
+            elif product:
+                error_message = t.ERR_PAYMENT_AMOUNT
+        await self.telegram.answer_pre_checkout_query(query_id, ok=ok, error_message=None if ok else error_message)
+
+    async def handle_successful_payment(self, message: dict) -> None:
+        payment = message.get("successful_payment") or {}
+        from_user = message.get("from", {})
+        telegram_user_id = from_user.get("id")
+        chat_id = (message.get("chat") or {}).get("id")
+        if telegram_user_id is None:
+            return
+        user = await self.storage.get_or_create_user(int(telegram_user_id))
+        user_id = user["id"]
+        charge_id = payment.get("telegram_payment_charge_id")
+        if not charge_id:
+            return
+        if await self.storage.purchase_exists(charge_id):
+            return
+        product_id = parse_invoice_payload(payment.get("invoice_payload", ""))
+        product = PRODUCTS_BY_ID.get(product_id) if product_id else None
+        if not product:
+            return
+        current_end = parse_premium_end(user.get("premium_end"))
+        new_end = extend_premium_end(current_end, product.days)
+        new_end_iso = new_end.isoformat()
+        recorded = await self.storage.record_premium_purchase(
+            user_id=user_id,
+            telegram_payment_charge_id=charge_id,
+            stars_amount=int(payment.get("total_amount", product.stars)),
+            days_added=product.days,
+            premium_end_after=new_end_iso,
+        )
+        if not recorded:
+            return
+        await self.storage.update_user_premium_end(user_id, new_end_iso)
+        self._sync_locale(await self.storage.get_user_by_id(user_id) or user)
+        if chat_id is not None:
+            await self.telegram.send_message(
+                chat_id,
+                self.panel.t.PAYMENT_SUCCESS.format(date=self.panel._format_display_date(new_end_iso)),
+            )
 
     async def _start_new_wizard(self, chat_id: int, user_id: int) -> None:
         user = await self.storage.get_user_by_id(user_id)
@@ -1059,7 +1191,10 @@ class BotService:
                     if last_customer and last_owner and last_owner >= last_customer:
                         await self.storage.clear_waiting_reply(chat_id=item["chat_id"], owner_user_id=item["owner_user_id"])
                         continue
-                    tz_user = {"timezone_offset_minutes": item.get("timezone_offset_minutes")}
+                    tz_user = {
+                        "timezone_offset_minutes": item.get("timezone_offset_minutes"),
+                        "premium_end": item.get("premium_end"),
+                    }
                     if not self._scenario_allows_time(item, now, user=tz_user):
                         await self.storage.clear_waiting_reply(chat_id=item["chat_id"], owner_user_id=item["owner_user_id"])
                         continue
@@ -1072,11 +1207,22 @@ class BotService:
                         )
                         await self.storage.clear_waiting_reply(chat_id=item["chat_id"], owner_user_id=item["owner_user_id"])
                         continue
+                    if not await self._can_send_monthly_reply(int(item["owner_user_id"]), tz_user):
+                        await self._notify_reply_limit_exceeded(item)
+                        await self.storage.clear_waiting_reply(
+                            chat_id=item["chat_id"],
+                            owner_user_id=item["owner_user_id"],
+                        )
+                        continue
                     sent = await self.telegram.send_message(
                         item["chat_id"],
                         item["reply_text"],
                         business_connection_id=item.get("business_connection_id"),
                         parse_mode="HTML",
+                    )
+                    await self.storage.increment_monthly_reply_count(
+                        int(item["owner_user_id"]),
+                        month_key_for_user(tz_user, now=now),
                     )
                     await self.storage.mark_bot_replied(
                         chat_id=item["chat_id"],
@@ -1134,6 +1280,20 @@ class BotService:
 
         if data == "menu:main":
             await self._show_view(chat_id, user_id, "main", selected_scenario_id=None)
+            return
+        if data == "menu:account":
+            await self._show_view(chat_id, user_id, "account")
+            return
+        if data == "menu:buy_premium":
+            await self._show_view(chat_id, user_id, "buy_premium")
+            return
+        if data.startswith("menu:purchases:"):
+            page = int(data.rsplit(":", 1)[-1])
+            await self._show_view(chat_id, user_id, "purchases", active_submenu=str(max(0, page)))
+            return
+        if data.startswith("pay:"):
+            product_id = data.rsplit(":", 1)[-1]
+            await self._send_premium_invoice(chat_id, product_id)
             return
         if data == "menu:auto":
             await self._show_view(chat_id, user_id, "auto_list", selected_scenario_id=None)

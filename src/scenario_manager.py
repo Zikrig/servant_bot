@@ -5,11 +5,11 @@ from typing import Any
 
 from config.i18n import DEFAULT_LOCALE, load_locale
 from src.storage import Storage
+from src.subscription import tier_limits
 
 
 @dataclass
 class ValidationLimits:
-    max_scenarios_per_user: int
     max_title_len: int
     max_reply_len: int
     max_wait_hours: int = 100
@@ -85,9 +85,13 @@ class ScenarioManager:
 
     async def add_scenario(self, user_id: int, payload: dict[str, Any], *, locale_t=None) -> int:
         t = locale_t or load_locale(DEFAULT_LOCALE)
+        user = await self.storage.get_user_by_id(user_id)
+        if not user:
+            raise ValueError(t.ERR_SCENARIO_NOT_FOUND)
+        limits = tier_limits(user)
         count = await self.storage.count_scenarios(user_id)
-        if count >= self.limits.max_scenarios_per_user:
-            raise ValueError(t.ERR_SCENARIO_LIMIT.format(limit=self.limits.max_scenarios_per_user))
+        if count >= limits.max_scenarios:
+            raise ValueError(t.ERR_SCENARIO_LIMIT.format(limit=limits.max_scenarios))
         return await self.storage.create_scenario(user_id, self.validate_payload(payload, locale_t=t))
 
     async def delete_scenario(self, user_id: int, scenario_id: int) -> bool:

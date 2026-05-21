@@ -24,6 +24,7 @@ WEBHOOK_ALLOWED_UPDATES = [
     "message",
     "edited_message",
     "callback_query",
+    "pre_checkout_query",
     "business_connection",
     "business_message",
     "edited_business_message",
@@ -36,7 +37,6 @@ telegram = TelegramClient(api_base=TELEGRAM_API_BASE, bot_token=settings.telegra
 scenarios = ScenarioManager(
     storage,
     ValidationLimits(
-        max_scenarios_per_user=settings.max_scenarios_per_user,
         max_title_len=settings.max_scenario_title_len,
         max_reply_len=settings.max_scenario_reply_len,
     ),
@@ -112,6 +112,8 @@ async def telegram_webhook(
     try:
         if "callback_query" in update:
             await bot.handle_callback(update["callback_query"])
+        elif "pre_checkout_query" in update:
+            await bot.handle_pre_checkout_query(update["pre_checkout_query"])
         elif "business_connection" in update:
             await bot.handle_business_connection(update["business_connection"])
         elif "business_message" in update:
@@ -119,7 +121,11 @@ async def telegram_webhook(
         elif "edited_business_message" in update:
             await bot.handle_business_message(update["edited_business_message"], source="edited_business_message")
         elif "message" in update:
-            await bot.handle_message(update["message"], source="message")
+            message = update["message"]
+            if message.get("successful_payment"):
+                await bot.handle_successful_payment(message)
+            else:
+                await bot.handle_message(message, source="message")
         elif "edited_message" in update:
             await bot.handle_message(update["edited_message"], source="edited_message")
         else:

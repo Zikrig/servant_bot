@@ -177,6 +177,35 @@ async def init_db(db_path: str) -> None:
         await _migrate_users_language_schema(conn)
         await ensure_column("users", "language", "language TEXT")
         await ensure_column("users", "timezone_offset_minutes", "timezone_offset_minutes INTEGER")
+        await ensure_column("users", "premium_end", "premium_end TEXT NOT NULL DEFAULT '2023-01-01'")
+        await conn.execute(
+            "UPDATE users SET premium_end = '2023-01-01' WHERE premium_end IS NULL OR premium_end = ''"
+        )
+
+        await ensure_column("chat_state", "last_limit_notify_replies_at", "last_limit_notify_replies_at TEXT")
+
+        await conn.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS monthly_reply_usage (
+                user_id INTEGER NOT NULL,
+                month_key TEXT NOT NULL,
+                reply_count INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (user_id, month_key),
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+            );
+
+            CREATE TABLE IF NOT EXISTS premium_purchases (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                telegram_payment_charge_id TEXT NOT NULL UNIQUE,
+                stars_amount INTEGER NOT NULL,
+                days_added INTEGER NOT NULL,
+                purchased_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                premium_end_after TEXT NOT NULL,
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+            );
+            """
+        )
 
         await conn.execute("DROP TABLE IF EXISTS chat_messages")
         await conn.execute("DROP TABLE IF EXISTS managed_chats")

@@ -7,6 +7,8 @@ import aiosqlite
 
 from config.i18n import normalize_locale
 
+from src.subscription import DEFAULT_PREMIUM_END
+
 
 _MISSING = object()
 
@@ -62,6 +64,7 @@ class Storage:
                 "draft_data": {},
                 "step_stack": [],
                 "active_submenu": None,
+                "last_limit_notify_replies_at": None,
             }
         state = dict(row)
         state["draft_data"] = Storage._loads_json(state.get("draft_data"), {})
@@ -79,9 +82,10 @@ class Storage:
             if row:
                 return dict(row)
             stored_language = normalize_locale(language) if language else None
+            premium_end = DEFAULT_PREMIUM_END.isoformat()
             cur = await conn.execute(
-                "INSERT INTO users (telegram_user_id, is_active, language) VALUES (?, 1, ?)",
-                (telegram_user_id, stored_language),
+                "INSERT INTO users (telegram_user_id, is_active, language, premium_end) VALUES (?, 1, ?, ?)",
+                (telegram_user_id, stored_language, premium_end),
             )
             await conn.commit()
             return {
@@ -89,6 +93,7 @@ class Storage:
                 "telegram_user_id": telegram_user_id,
                 "is_active": 1,
                 "language": stored_language,
+                "premium_end": premium_end,
             }
 
     async def update_user_language(self, user_id: int, language: str) -> None:
@@ -102,6 +107,117 @@ class Storage:
             await conn.execute(
                 "UPDATE users SET timezone_offset_minutes = ? WHERE id = ?",
                 (int(offset_minutes), user_id),
+            )
+            await conn.commit()
+
+    async def update_user_premium_end(self, user_id: int, premium_end: str) -> None:
+        async with aiosqlite.connect(self.db_path) as conn:
+            await conn.execute("UPDATE users SET premium_end = ? WHERE id = ?", (premium_end, user_id))
+            await conn.commit()
+
+    async def get_monthly_reply_count(self, user_id: int, month_key: str) -> int:
+        async with aiosqlite.connect(self.db_path) as conn:
+            row = await self._fetchone(
+                conn,
+                "SELECT reply_count FROM monthly_reply_usage WHERE user_id = ? AND month_key = ?",
+                (user_id, month_key),
+            )
+            return int(row[0]) if row else 0
+
+    async def increment_monthly_reply_count(self, user_id: int, month_key: str) -> int:
+        async with aiosqlite.connect(self.db_path) as conn:
+            await conn.execute(
+                """
+                INSERT INTO monthly_reply_usage (user_id, month_key, reply_count)
+                VALUES (?, ?, 1)
+                ON CONFLICT(user_id, month_key) DO UPDATE SET reply_count = reply_count + 1
+                """,
+                (user_id, month_key),
+            )
+            await conn.commit()
+        return await self.get_monthly_reply_count(user_id, month_key)
+
+    async def purchase_exists(self, telegram_payment_charge_id: str) -> bool:
+        async with aiosqlite.connect(self.db_path) as conn:
+            row = await self._fetchone(
+                conn,
+                "SELECT 1 FROM premium_purchases WHERE telegram_payment_charge_id = ?",
+                (telegram_payment_charge_id,),
+            )
+            return row is not None
+
+    async def record_premium_purchase(
+        self,
+        *,
+        user_id: int,
+        telegram_payment_charge_id: str,
+        stars_amount: int,
+        days_added: int,
+        premium_end_after: str,
+    ) -> bool:
+        async with aiosqlite.connect(self.db_path) as conn:
+            try:
+                await conn.execute(
+                    """
+                    INSERT INTO premium_purchases (
+                        user_id, telegram_payment_charge_id, stars_amount, days_added, premium_end_after
+                    ) VALUES (?, ?, ?, ?, ?)
+                    """,
+                    (user_id, telegram_payment_charge_id, stars_amount, days_added, premium_end_after),
+                )
+                await conn.commit()
+                return True
+            except aiosqlite.IntegrityError:
+                return False
+
+    async def count_premium_purchases(self, user_id: int) -> int:
+        async with aiosqlite.connect(self.db_path) as conn:
+            row = await self._fetchone(
+                conn,
+                "SELECT COUNT(*) FROM premium_purchases WHERE user_id = ?",
+                (user_id,),
+            )
+            return int(row[0]) if row else 0
+
+    async def list_premium_purchases(self, user_id: int, *, page: int, page_size: int = 10) -> list[dict]:
+        offset = max(0, page) * page_size
+        async with aiosqlite.connect(self.db_path) as conn:
+            conn.row_factory = aiosqlite.Row
+            rows = await self._fetchall(
+                conn,
+                """
+                SELECT * FROM premium_purchases
+                WHERE user_id = ?
+                ORDER BY purchased_at DESC, id DESC
+                LIMIT ? OFFSET ?
+                """,
+                (user_id, page_size, offset),
+            )
+            return [dict(row) for row in rows]
+
+    async def get_owner_private_chat_id(self, owner_user_id: int) -> int | None:
+        async with aiosqlite.connect(self.db_path) as conn:
+            row = await self._fetchone(
+                conn,
+                """
+                SELECT owner_private_chat_id FROM business_connections
+                WHERE owner_user_id = ? AND owner_private_chat_id IS NOT NULL
+                ORDER BY updated_at DESC
+                LIMIT 1
+                """,
+                (owner_user_id,),
+            )
+            return int(row[0]) if row and row[0] is not None else None
+
+    async def get_last_limit_notify_replies_at(self, user_id: int) -> str | None:
+        state = await self.get_chat_state(user_id)
+        return state.get("last_limit_notify_replies_at")
+
+    async def set_last_limit_notify_replies_at(self, user_id: int, notified_at: str) -> None:
+        async with aiosqlite.connect(self.db_path) as conn:
+            await conn.execute(
+                "UPDATE chat_state SET last_limit_notify_replies_at = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?",
+                (notified_at, user_id),
             )
             await conn.commit()
 
@@ -616,7 +732,7 @@ class Storage:
                        s.hot_pause_minutes, s.use_weekend_rules, s.weekend_days, s.extra_holidays,
                        s.active_day_mode, s.use_work_hours, s.work_start, s.work_end, s.template_code,
                        s.is_enabled, u.telegram_user_id AS owner_telegram_id,
-                       u.timezone_offset_minutes
+                       u.timezone_offset_minutes, u.premium_end
                 FROM conversation_state cs
                 JOIN scenarios s ON s.id = cs.scenario_id
                 JOIN users u ON u.id = cs.owner_user_id

@@ -50,6 +50,47 @@ BTN_NEW_SCENARIO = "Nuevo escenario"
 BTN_AUTORESPONDERS = "Autorespuestas"
 BTN_HOW_IT_WORKS = "Cómo funciona"
 BTN_SETTINGS = "Ajustes"
+BTN_MY_ACCOUNT = "Mi cuenta"
+
+# --- Cuenta y premium ---
+
+ACCOUNT_TITLE = "Mi cuenta"
+ACCOUNT_TIER_PREMIUM = "Plan: Premium (hasta {date})"
+ACCOUNT_TIER_BASIC = "Plan: Básico"
+ACCOUNT_USAGE = "Autorespuestas este mes: {used} / {limit}"
+BTN_BUY_PREMIUM = "Comprar premium"
+BTN_PURCHASE_HISTORY = "Historial de compras"
+BUY_PREMIUM_TITLE = "Comprar premium"
+BUY_PREMIUM_BODY = "Pago con Telegram Stars. El plazo se suma al premium actual."
+PAY_1D = "1 día — 1 ⭐"
+PAY_14D = "2 semanas — 99 ⭐"
+PAY_30D = "1 mes — 149 ⭐"
+PAY_90D = "3 meses — 299 ⭐"
+PAY_365D = "1 año — 999 ⭐"
+INVOICE_1D_TITLE = "Premium 1 día"
+INVOICE_1D_DESC = "Premium por 1 día"
+INVOICE_14D_TITLE = "Premium 2 semanas"
+INVOICE_14D_DESC = "Premium por 14 días"
+INVOICE_30D_TITLE = "Premium 1 mes"
+INVOICE_30D_DESC = "Premium por 30 días"
+INVOICE_90D_TITLE = "Premium 3 meses"
+INVOICE_90D_DESC = "Premium por 90 días"
+INVOICE_365D_TITLE = "Premium 1 año"
+INVOICE_365D_DESC = "Premium por 365 días"
+PURCHASES_TITLE = "Historial de compras"
+PURCHASES_EMPTY = "Aún no hay compras."
+PURCHASE_LINE = "{date} · {stars} ⭐"
+PAYMENT_SUCCESS = "Premium activo hasta {date}. ¡Gracias!"
+LIMIT_REPLIES_BASIC = (
+    "Ha agotado el límite mensual de autorespuestas (40/mes en Básico). "
+    "No se envió respuesta al cliente."
+)
+LIMIT_REPLIES_PREMIUM = (
+    "Ha agotado el límite mensual de autorespuestas (1000/mes en Premium). "
+    "No se envió respuesta al cliente."
+)
+ERR_PAYMENT_INVALID = "Pago no válido."
+ERR_PAYMENT_AMOUNT = "El importe no coincide con el plan."
 
 # --- Ajustes e idioma ---
 
