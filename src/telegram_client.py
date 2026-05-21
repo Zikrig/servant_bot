@@ -5,6 +5,22 @@ from typing import Any
 import httpx
 
 
+class TelegramApiError(RuntimeError):
+    def __init__(self, method: str, body: dict[str, Any]) -> None:
+        self.method = method
+        self.body = body
+        self.description = str(body.get("description", ""))
+        super().__init__(f"Telegram API error for {method}: {body}")
+
+    def is_not_modified(self) -> bool:
+        text = self.description.lower()
+        return "message is not modified" in text
+
+    def is_message_not_found(self) -> bool:
+        text = self.description.lower()
+        return "message to edit not found" in text or "message can't be edited" in text
+
+
 class TelegramClient:
     def __init__(self, *, api_base: str, bot_token: str) -> None:
         self.api_base = api_base.rstrip("/")
@@ -17,7 +33,7 @@ class TelegramClient:
             response.raise_for_status()
             body = response.json()
         if not body.get("ok"):
-            raise RuntimeError(f"Telegram API error for {method}: {body}")
+            raise TelegramApiError(method, body)
         return body["result"]
 
     async def send_text_document(
@@ -83,8 +99,11 @@ class TelegramClient:
             payload["reply_markup"] = reply_markup
         if business_connection_id:
             payload["business_connection_id"] = business_connection_id
-        # Clear HTML/MD from a previous panel edit when switching to plain text.
-        payload["parse_mode"] = parse_mode or ""
+        if parse_mode:
+            payload["parse_mode"] = parse_mode
+        else:
+            # Drop HTML/Markdown from a previous panel when switching to plain text.
+            payload["parse_mode"] = ""
         return await self.call("editMessageText", payload)
 
     async def answer_callback_query(self, callback_query_id: str, text: str | None = None, show_alert: bool = False) -> None:

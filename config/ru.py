@@ -88,11 +88,18 @@ PREMIUM_PROMO_REPLIES_PREMIUM_TIER = "Достигнут месячный лим
 PREMIUM_PROMO_SUBTITLE_SCENARIOS = "Приобретите премиум, чтобы снять ограничения."
 PREMIUM_PROMO_SUBTITLE_REPLIES = "Клиенту ответ не отправлен. Премиум увеличивает лимиты."
 PREMIUM_PROMO_SUBTITLE_REPLIES_PREMIUM = "Клиенту ответ не отправлен."
-PREMIUM_PROMO_TABLE_TITLE = "Сравнение тарифов"
-PREMIUM_PROMO_TABLE_HEAD = "          Базовый   Премиум"
-PREMIUM_PROMO_TABLE_SCENARIOS = "Сценарии      {basic:>5}   {premium:>5}"
-PREMIUM_PROMO_TABLE_REPLIES = "Ответов/мес   {basic:>5}   {premium:>5}"
-PREMIUM_PROMO_TABLE_NOTE = "В премиуме — без рекламы и без подписи в ответах."
+PREMIUM_PROMO_BASIC_LIMITS = (
+    "В базовом режиме вам доступно {scenarios} сценариев и {replies} автоответов в месяц."
+)
+PREMIUM_PROMO_UPGRADE = (
+    "Расширьте возможности до {scenarios} сценариев и {replies} автоответов в месяц с премиумом — "
+    "и не теряйте ни одного клиента!"
+)
+PREMIUM_PROMO_PREMIUM_TIER_LIMITS = (
+    "На премиуме доступно {scenarios} сценариев и {replies} автоответов в месяц — "
+    "лимит на этот месяц исчерпан."
+)
+PREMIUM_PROMO_PREMIUM_BENEFIT = "В премиуме — без рекламы и без подписи в ответах."
 BTN_MAIN_MENU = "Главное меню"
 
 ADM_WELCOME = "Добро пожаловать, админ! Что угодно?"

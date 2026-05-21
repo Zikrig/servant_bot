@@ -88,11 +88,18 @@ PREMIUM_PROMO_REPLIES_PREMIUM_TIER = "Monthly auto-reply limit reached on Premiu
 PREMIUM_PROMO_SUBTITLE_SCENARIOS = "Get premium to lift the restrictions."
 PREMIUM_PROMO_SUBTITLE_REPLIES = "No reply was sent to the customer. Premium increases limits."
 PREMIUM_PROMO_SUBTITLE_REPLIES_PREMIUM = "No reply was sent to the customer."
-PREMIUM_PROMO_TABLE_TITLE = "Plan comparison"
-PREMIUM_PROMO_TABLE_HEAD = "          Basic   Premium"
-PREMIUM_PROMO_TABLE_SCENARIOS = "Scenarios      {basic:>5}   {premium:>5}"
-PREMIUM_PROMO_TABLE_REPLIES = "Replies/mo      {basic:>5}   {premium:>5}"
-PREMIUM_PROMO_TABLE_NOTE = "Premium: no ads and no signature in replies."
+PREMIUM_PROMO_BASIC_LIMITS = (
+    "In basic mode you can use up to {scenarios} scenarios and {replies} auto-replies per month."
+)
+PREMIUM_PROMO_UPGRADE = (
+    "Upgrade to {scenarios} scenarios and {replies} auto-replies per month with Premium — "
+    "and don't miss a single customer!"
+)
+PREMIUM_PROMO_PREMIUM_TIER_LIMITS = (
+    "On Premium you get up to {scenarios} scenarios and {replies} auto-replies per month — "
+    "this month's limit is used up."
+)
+PREMIUM_PROMO_PREMIUM_BENEFIT = "Premium removes ads and the signature from replies."
 BTN_MAIN_MENU = "Main menu"
 
 ADM_WELCOME = "Welcome, admin! Anything you need?"

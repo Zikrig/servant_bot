@@ -90,11 +90,18 @@ PREMIUM_PROMO_REPLIES_PREMIUM_TIER = "Límite mensual de autorespuestas en Premi
 PREMIUM_PROMO_SUBTITLE_SCENARIOS = "Obtenga premium para quitar las restricciones."
 PREMIUM_PROMO_SUBTITLE_REPLIES = "No se envió respuesta al cliente. Premium aumenta los límites."
 PREMIUM_PROMO_SUBTITLE_REPLIES_PREMIUM = "No se envió respuesta al cliente."
-PREMIUM_PROMO_TABLE_TITLE = "Comparación de planes"
-PREMIUM_PROMO_TABLE_HEAD = "          Básico   Premium"
-PREMIUM_PROMO_TABLE_SCENARIOS = "Escenarios      {basic:>5}   {premium:>5}"
-PREMIUM_PROMO_TABLE_REPLIES = "Respuestas/mes   {basic:>5}   {premium:>5}"
-PREMIUM_PROMO_TABLE_NOTE = "Premium: sin publicidad ni firma en las respuestas."
+PREMIUM_PROMO_BASIC_LIMITS = (
+    "En el plan básico tiene {scenarios} escenarios y {replies} autorespuestas al mes."
+)
+PREMIUM_PROMO_UPGRADE = (
+    "Amplíe hasta {scenarios} escenarios y {replies} autorespuestas al mes con Premium — "
+    "¡y no pierda ni un solo cliente!"
+)
+PREMIUM_PROMO_PREMIUM_TIER_LIMITS = (
+    "En Premium tiene {scenarios} escenarios y {replies} autorespuestas al mes — "
+    "el límite de este mes está agotado."
+)
+PREMIUM_PROMO_PREMIUM_BENEFIT = "Premium: sin publicidad ni firma en las respuestas."
 BTN_MAIN_MENU = "Menú principal"
 
 ADM_WELCOME = "¡Bienvenido, admin! ¿Qué necesita?"

@@ -29,7 +29,7 @@ from src.subscription import (
     parse_premium_end,
     tier_limits,
 )
-from src.telegram_client import TelegramClient
+from src.telegram_client import TelegramApiError, TelegramClient
 from src.telegram_text import message_to_html
 
 # Message id from the active callback — edit the message the user tapped, not a stale panel.
@@ -346,13 +346,27 @@ class BotService:
             try:
                 await self.telegram.edit_message_text(
                     chat_id=chat_id,
-                    message_id=panel_message_id,
+                    message_id=int(panel_message_id),
                     text=text,
                     reply_markup=markup,
                     parse_mode=parse_mode,
                 )
-                await self.storage.update_chat_state(user_id, panel_message_id=panel_message_id)
+                await self.storage.update_chat_state(user_id, panel_message_id=int(panel_message_id))
                 return
+            except TelegramApiError as exc:
+                if exc.is_not_modified():
+                    await self.storage.update_chat_state(user_id, panel_message_id=int(panel_message_id))
+                    return
+                self.logger.warning(
+                    "Failed to edit panel message %s, sending a new one: %s",
+                    panel_message_id,
+                    exc.description,
+                )
+                if not exc.is_message_not_found():
+                    try:
+                        await self.telegram.delete_message(chat_id, int(panel_message_id))
+                    except Exception:
+                        pass
             except Exception as exc:  # noqa: BLE001
                 self.logger.warning(
                     "Failed to edit panel message %s, sending a new one: %s",

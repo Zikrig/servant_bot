@@ -180,26 +180,26 @@ class PanelRenderer:
         else:
             title = self.t.PREMIUM_PROMO_REPLIES
             subtitle = self.t.PREMIUM_PROMO_SUBTITLE_REPLIES
-        table = "\n".join(
-            [
-                self.t.PREMIUM_PROMO_TABLE_HEAD,
-                self.t.PREMIUM_PROMO_TABLE_SCENARIOS.format(
-                    basic=limits_config["basic_max_scenarios"],
-                    premium=limits_config["premium_max_scenarios"],
-                ),
-                self.t.PREMIUM_PROMO_TABLE_REPLIES.format(
-                    basic=limits_config["basic_max_replies_per_month"],
-                    premium=limits_config["premium_max_replies_per_month"],
-                ),
-            ]
-        )
-        return (
-            f"<b>{html.escape(title)}</b>\n"
-            f"{html.escape(subtitle)}\n\n"
-            f"<b>{html.escape(self.t.PREMIUM_PROMO_TABLE_TITLE)}</b>\n"
-            f"<pre>{table}</pre>\n\n"
-            f"<i>{html.escape(self.t.PREMIUM_PROMO_TABLE_NOTE)}</i>"
-        )
+        basic_scenarios = limits_config["basic_max_scenarios"]
+        basic_replies = limits_config["basic_max_replies_per_month"]
+        premium_scenarios = limits_config["premium_max_scenarios"]
+        premium_replies = limits_config["premium_max_replies_per_month"]
+        if is_premium(user) and reason != "scenarios":
+            body = self.t.PREMIUM_PROMO_PREMIUM_TIER_LIMITS.format(
+                scenarios=premium_scenarios,
+                replies=premium_replies,
+            )
+            benefit = ""
+        else:
+            body = (
+                f"{self.t.PREMIUM_PROMO_BASIC_LIMITS.format(scenarios=basic_scenarios, replies=basic_replies)}\n\n"
+                f"{self.t.PREMIUM_PROMO_UPGRADE.format(scenarios=premium_scenarios, replies=premium_replies)}"
+            )
+            benefit = self.t.PREMIUM_PROMO_PREMIUM_BENEFIT
+        parts = [f"<b>{html.escape(title)}</b>", html.escape(subtitle), html.escape(body)]
+        if benefit:
+            parts.append(f"<i>{html.escape(benefit)}</i>")
+        return "\n\n".join(parts)
 
     def build_premium_promo_markup(self, *, show_main_menu: bool, show_buy: bool) -> dict:
         rows: list[list[dict]] = []
