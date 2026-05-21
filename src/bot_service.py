@@ -30,6 +30,7 @@ from src.premium_catalog import (
 )
 from src.subscription import (
     DEFAULT_LIMITS,
+    GIFT_PREMIUM_END,
     extend_premium_end,
     invoice_payload,
     is_premium,
@@ -286,6 +287,9 @@ class BotService:
             else:
                 text = self.panel.build_admin_product_edit_text(draft)
             markup = self.panel.build_admin_product_edit_markup(draft)
+        elif current_view == "admin_gift_premium":
+            text = self.panel.build_admin_gift_premium_text()
+            markup = self.panel.build_admin_gift_premium_markup()
         elif current_view == "admin_ads":
             ads = await self.storage.list_ads()
             text = self.panel.build_admin_ads_text(ads)
@@ -344,14 +348,15 @@ class BotService:
             markup = self.panel.build_timezone_menu_markup(offset, back_callback=back_callback)
         elif current_view == "help":
             text = self.panel.build_help_menu_text()
-            markup = self.panel.build_help_menu_markup()
+            markup = self.panel.build_help_menu_markup(show_buy_premium=not is_premium(user))
         elif current_view.startswith("help_"):
+            topic = current_view.removeprefix("help_")
             limits_config = await self.storage.get_limits_config()
-            text = self.panel.build_help_article_text(
-                current_view.removeprefix("help_"),
-                limits_config=limits_config,
+            text = self.panel.build_help_article_text(topic, limits_config=limits_config)
+            markup = self.panel.build_help_article_markup(
+                topic,
+                show_buy_premium=not is_premium(user),
             )
-            markup = self.panel.build_help_article_markup()
             parse_mode = self.panel.panel_parse_mode(current_view)
         elif current_view == "auto_list":
             items = await self.storage.list_scenarios(user_id)
@@ -1163,6 +1168,33 @@ class BotService:
             product_draft["stars"] = stars
             await self._show_admin_product_edit(chat_id, user_id, product_draft, pending_field=None)
             return True
+        if field == "admin_gift:user_id":
+            raw = text.strip()
+            try:
+                telegram_user_id = int(raw)
+                if telegram_user_id <= 0:
+                    raise ValueError
+            except ValueError:
+                await self.telegram.send_message(chat_id, self.panel.t.ADM_GIFT_INVALID_ID)
+                return True
+            gift_user = await self.storage.get_or_create_user(telegram_user_id)
+            premium_end = GIFT_PREMIUM_END.isoformat()
+            await self.storage.update_user_premium_end(int(gift_user["id"]), premium_end)
+            await self._show_view(
+                chat_id,
+                user_id,
+                "admin_gift_premium",
+                pending_field="admin_gift:user_id",
+            )
+            await self.telegram.send_message(
+                chat_id,
+                self.panel.t.ADM_GIFT_GRANTED.format(
+                    telegram_user_id=telegram_user_id,
+                    user_id=gift_user["id"],
+                    premium_end=premium_end,
+                ),
+            )
+            return True
         if not field.startswith("admin_limit:"):
             return False
         key = field.removeprefix("admin_limit:")
@@ -1775,6 +1807,16 @@ class BotService:
             if not self._is_admin(int(user.get("telegram_user_id", 0))):
                 return
             await self._send_admin_language_links(chat_id, user)
+            return
+        if data == "adm:gift":
+            if not self._is_admin(int(user.get("telegram_user_id", 0))):
+                return
+            await self._show_view(
+                chat_id,
+                user_id,
+                "admin_gift_premium",
+                pending_field="admin_gift:user_id",
+            )
             return
         if data == "adm:limits":
             if not self._is_admin(int(user.get("telegram_user_id", 0))):

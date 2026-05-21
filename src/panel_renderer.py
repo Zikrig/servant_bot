@@ -205,6 +205,7 @@ class PanelRenderer:
                 [{"text": self.t.BTN_ADM_LANGUAGE_LINKS, "callback_data": "adm:links"}],
                 [{"text": self.t.BTN_ADM_LIMITS, "callback_data": "adm:limits"}],
                 [{"text": self.t.BTN_ADM_PRODUCTS, "callback_data": "adm:products"}],
+                [{"text": self.t.BTN_ADM_GIFT_PREMIUM, "callback_data": "adm:gift"}],
                 [{"text": self.t.BTN_ADM_ADS, "callback_data": "adm:ads"}],
             ]
         }
@@ -344,6 +345,16 @@ class PanelRenderer:
         return {
             "inline_keyboard": [
                 [{"text": self.t.BTN_BACK, "callback_data": "adm:limits"}],
+            ]
+        }
+
+    def build_admin_gift_premium_text(self) -> str:
+        return f"{self.t.ADM_GIFT_TITLE}\n\n{self.t.ADM_GIFT_PROMPT}"
+
+    def build_admin_gift_premium_markup(self) -> dict:
+        return {
+            "inline_keyboard": [
+                [{"text": self.t.BTN_BACK, "callback_data": "adm:menu"}],
             ]
         }
 
@@ -628,21 +639,22 @@ class PanelRenderer:
     def build_help_menu_text(self) -> str:
         return f"{self.t.HELP_MENU_TITLE}\n\n{self.t.HELP_MENU_BODY}"
 
-    def build_help_menu_markup(self) -> dict:
-        return {
-            "inline_keyboard": [
-                [{"text": self.t.BTN_HELP_BASICS, "callback_data": "help:basics"}],
-                [{"text": self.t.BTN_HELP_SETUP, "callback_data": "help:setup"}],
-                [{"text": self.t.BTN_HELP_PAUSE, "callback_data": "help:pause"}],
-                [{"text": self.t.BTN_HELP_REPEAT, "callback_data": "help:repeat"}],
-                [{"text": self.t.BTN_HELP_DAYS, "callback_data": "help:days"}],
-                [{"text": self.t.BTN_HELP_SHIFTS, "callback_data": "help:shifts"}],
-                [{"text": self.t.BTN_HELP_MULTIPLE, "callback_data": "help:multiple"}],
-                [{"text": self.t.BTN_HELP_PREMIUM, "callback_data": "help:premium"}],
-                [{"text": self.t.BTN_HELP_SIGNATURE, "callback_data": "help:signature"}],
-                [{"text": self.t.BTN_BACK, "callback_data": "menu:main"}],
-            ]
-        }
+    def build_help_menu_markup(self, *, show_buy_premium: bool = True) -> dict:
+        rows: list[list[dict]] = [
+            [{"text": self.t.BTN_HELP_BASICS, "callback_data": "help:basics"}],
+            [{"text": self.t.BTN_HELP_SETUP, "callback_data": "help:setup"}],
+            [{"text": self.t.BTN_HELP_PAUSE, "callback_data": "help:pause"}],
+            [{"text": self.t.BTN_HELP_REPEAT, "callback_data": "help:repeat"}],
+            [{"text": self.t.BTN_HELP_DAYS, "callback_data": "help:days"}],
+            [{"text": self.t.BTN_HELP_SHIFTS, "callback_data": "help:shifts"}],
+            [{"text": self.t.BTN_HELP_MULTIPLE, "callback_data": "help:multiple"}],
+            [{"text": self.t.BTN_HELP_PREMIUM, "callback_data": "help:premium"}],
+            [{"text": self.t.BTN_HELP_SIGNATURE, "callback_data": "help:signature"}],
+        ]
+        if show_buy_premium:
+            rows.append([{"text": self.t.BTN_BUY_PREMIUM, "callback_data": "menu:buy_premium"}])
+        rows.append([{"text": self.t.BTN_BACK, "callback_data": "menu:main"}])
+        return {"inline_keyboard": rows}
 
     def build_help_article_text(self, topic: str, *, limits_config: dict[str, int] | None = None) -> str:
         if topic == "premium" and limits_config is not None:
@@ -659,8 +671,12 @@ class PanelRenderer:
         }
         return articles.get(topic, self.t.HELP_MENU_TITLE)
 
-    def build_help_article_markup(self) -> dict:
-        return {"inline_keyboard": [[{"text": self.t.BTN_BACK, "callback_data": "menu:help"}]]}
+    def build_help_article_markup(self, topic: str, *, show_buy_premium: bool = True) -> dict:
+        rows: list[list[dict]] = []
+        if topic == "premium" and show_buy_premium:
+            rows.append([{"text": self.t.BTN_BUY_PREMIUM, "callback_data": "menu:buy_premium"}])
+        rows.append([{"text": self.t.BTN_BACK, "callback_data": "menu:help"}])
+        return {"inline_keyboard": rows}
 
     def build_autoresponders_text(self, scenarios: list[dict]) -> str:
         if not scenarios:
