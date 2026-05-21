@@ -85,11 +85,15 @@ PURCHASES_EMPTY = "Aún no hay compras."
 PURCHASE_LINE = "{date} · {stars} ⭐"
 PAYMENT_SUCCESS = "Premium activo hasta {date}. ¡Gracias!"
 PREMIUM_PROMO_SCENARIOS = "Límite de escenarios alcanzado"
-PREMIUM_PROMO_REPLIES = "Límite mensual de autorespuestas alcanzado"
-PREMIUM_PROMO_REPLIES_PREMIUM_TIER = "Límite mensual de autorespuestas en Premium"
 PREMIUM_PROMO_SUBTITLE_SCENARIOS = "Obtenga premium para quitar las restricciones."
-PREMIUM_PROMO_SUBTITLE_REPLIES = "No se envió respuesta al cliente. Premium aumenta los límites."
-PREMIUM_PROMO_SUBTITLE_REPLIES_PREMIUM = "No se envió respuesta al cliente."
+PREMIUM_PROMO_REPLIES_HIT = (
+    "Intentamos enviar una autorespuesta al cliente, pero el límite mensual de {limit} respuestas "
+    "ya estaba agotado. ¡Active Premium y no pierda ni un solo cliente!"
+)
+PREMIUM_PROMO_REPLIES_HIT_PREMIUM = (
+    "Intentamos enviar una autorespuesta al cliente, pero el límite mensual de {limit} respuestas "
+    "ya estaba agotado."
+)
 PREMIUM_PROMO_BASIC_LIMITS = (
     "En el plan básico tiene {scenarios} escenarios y {replies} autorespuestas al mes."
 )

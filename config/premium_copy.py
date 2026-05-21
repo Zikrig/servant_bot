@@ -6,7 +6,7 @@ import html
 import types
 from typing import Any
 
-from src.subscription import is_premium
+from src.subscription import is_premium, tier_limits
 
 
 def premium_pitch_body(
@@ -52,13 +52,23 @@ def format_premium_promo_html(
         title = t.PREMIUM_PROMO_SCENARIOS
         subtitle = t.PREMIUM_PROMO_SUBTITLE_SCENARIOS
         exhausted = False
-    elif is_premium(user):
-        title = t.PREMIUM_PROMO_REPLIES_PREMIUM_TIER
-        subtitle = t.PREMIUM_PROMO_SUBTITLE_REPLIES_PREMIUM
+        body = premium_pitch_body(
+            t,
+            basic_scenarios=basic_s,
+            basic_replies=basic_r,
+            premium_scenarios=prem_s,
+            premium_replies=prem_r,
+            premium_user_exhausted=exhausted,
+        )
+        parts = [f"<b>{html.escape(title)}</b>", html.escape(subtitle), html.escape(body)]
+        return "\n\n".join(parts)
+
+    reply_limit = tier_limits(user, limits_config).max_replies_per_month
+    if is_premium(user):
+        intro = t.PREMIUM_PROMO_REPLIES_HIT_PREMIUM.format(limit=reply_limit)
         exhausted = True
     else:
-        title = t.PREMIUM_PROMO_REPLIES
-        subtitle = t.PREMIUM_PROMO_SUBTITLE_REPLIES
+        intro = t.PREMIUM_PROMO_REPLIES_HIT.format(limit=reply_limit)
         exhausted = False
     body = premium_pitch_body(
         t,
@@ -68,8 +78,7 @@ def format_premium_promo_html(
         premium_replies=prem_r,
         premium_user_exhausted=exhausted,
     )
-    parts = [f"<b>{html.escape(title)}</b>", html.escape(subtitle), html.escape(body)]
-    return "\n\n".join(parts)
+    return f"{html.escape(intro)}\n\n{html.escape(body)}"
 
 
 def format_help_premium_html(t: types.ModuleType, *, limits_config: dict[str, int]) -> str:

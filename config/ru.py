@@ -83,11 +83,15 @@ PURCHASES_EMPTY = "Покупок пока нет."
 PURCHASE_LINE = "{date} · {stars} ⭐"
 PAYMENT_SUCCESS = "Премиум активен до {date}. Спасибо за оплату!"
 PREMIUM_PROMO_SCENARIOS = "Достигнут лимит сценариев"
-PREMIUM_PROMO_REPLIES = "Достигнут месячный лимит автоответов"
-PREMIUM_PROMO_REPLIES_PREMIUM_TIER = "Достигнут месячный лимит автоответов на премиуме"
 PREMIUM_PROMO_SUBTITLE_SCENARIOS = "Приобретите премиум, чтобы снять ограничения."
-PREMIUM_PROMO_SUBTITLE_REPLIES = "Клиенту ответ не отправлен. Премиум увеличивает лимиты."
-PREMIUM_PROMO_SUBTITLE_REPLIES_PREMIUM = "Клиенту ответ не отправлен."
+PREMIUM_PROMO_REPLIES_HIT = (
+    "Мы попытались отправить автоответ клиенту, но месячные лимиты в {limit} ответов "
+    "уже были исчерпаны. Подключите премиум и не теряйте ни одного клиента!"
+)
+PREMIUM_PROMO_REPLIES_HIT_PREMIUM = (
+    "Мы попытались отправить автоответ клиенту, но месячные лимиты в {limit} ответов "
+    "уже были исчерпаны."
+)
 PREMIUM_PROMO_BASIC_LIMITS = (
     "В базовом режиме вам доступно {scenarios} сценариев и {replies} автоответов в месяц."
 )

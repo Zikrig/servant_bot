@@ -83,11 +83,15 @@ PURCHASES_EMPTY = "No purchases yet."
 PURCHASE_LINE = "{date} · {stars} ⭐"
 PAYMENT_SUCCESS = "Premium active until {date}. Thank you!"
 PREMIUM_PROMO_SCENARIOS = "Scenario limit reached"
-PREMIUM_PROMO_REPLIES = "Monthly auto-reply limit reached"
-PREMIUM_PROMO_REPLIES_PREMIUM_TIER = "Monthly auto-reply limit reached on Premium"
 PREMIUM_PROMO_SUBTITLE_SCENARIOS = "Get premium to lift the restrictions."
-PREMIUM_PROMO_SUBTITLE_REPLIES = "No reply was sent to the customer. Premium increases limits."
-PREMIUM_PROMO_SUBTITLE_REPLIES_PREMIUM = "No reply was sent to the customer."
+PREMIUM_PROMO_REPLIES_HIT = (
+    "We tried to send an auto-reply to your customer, but the monthly limit of {limit} replies "
+    "was already used up. Get Premium and don't miss a single customer!"
+)
+PREMIUM_PROMO_REPLIES_HIT_PREMIUM = (
+    "We tried to send an auto-reply to your customer, but the monthly limit of {limit} replies "
+    "was already used up."
+)
 PREMIUM_PROMO_BASIC_LIMITS = (
     "In basic mode you can use up to {scenarios} scenarios and {replies} auto-replies per month."
 )
