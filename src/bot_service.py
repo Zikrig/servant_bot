@@ -279,8 +279,10 @@ class BotService:
             text = self.panel.build_account_text(user, used=used, limit=limits.max_replies_per_month)
             markup = self.panel.build_account_markup()
         elif current_view == "buy_premium":
-            text = self.panel.build_buy_premium_text()
+            limits_config = await self.storage.get_limits_config()
+            text = self.panel.build_buy_premium_text(limits_config=limits_config)
             markup = self.panel.build_buy_premium_markup()
+            parse_mode = "HTML"
         elif current_view == "purchases":
             page = int(state.get("active_submenu") or "0")
             purchases = await self.storage.list_premium_purchases(user_id, page=page)

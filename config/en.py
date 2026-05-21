@@ -59,10 +59,10 @@ ACCOUNT_USAGE = "Auto-replies this month: {used} / {limit}"
 BTN_BUY_PREMIUM = "Buy premium"
 BTN_PURCHASE_HISTORY = "Purchase history"
 BUY_PREMIUM_TITLE = "Buy premium"
-BUY_PREMIUM_BODY = (
-    "Pay with Telegram Stars. Time stacks on your current premium.\n\n"
-    "Premium: higher limits, no ads, and no signature at the end of replies."
-)
+BUY_PREMIUM_PAYMENT_NOTE = "Pay with Telegram Stars. Time stacks on your current premium."
+HELP_PREMIUM_TITLE = "⭐ Premium ⭐"
+HELP_PREMIUM_FIRST_REPLY = "The first reply in a chat is still only your text."
+HELP_PREMIUM_BUY_NOTE = "Buy it under «My account» → «Buy premium» (Telegram Stars)."
 PAY_1D = "1 day — 1 ⭐"
 PAY_14D = "2 weeks — 99 ⭐"
 PAY_30D = "1 month — 149 ⭐"
@@ -284,30 +284,6 @@ HELP_SIGNATURE = (
     "only your text.\n\n"
     "Premium accounts do not get a signature in replies."
 )
-
-
-def help_premium_text(
-    *,
-    basic_scenarios: int,
-    basic_replies: int,
-    premium_scenarios: int,
-    premium_replies: int,
-) -> str:
-    return (
-        "<b>⭐ Premium ⭐</b>\n\n"
-        "Premium lifts basic limits and removes the signature at the end of replies.\n\n"
-        "<b>Limit comparison</b>\n"
-        "<pre>"
-        f"          Basic   Premium\n"
-        f"Scenarios      {basic_scenarios:>5}   {premium_scenarios:>5}\n"
-        f"Replies/mo      {basic_replies:>5}   {premium_replies:>5}"
-        "</pre>\n\n"
-        "<b>Premium includes</b>\n\n"
-        "· more scenarios and monthly auto-replies;\n"
-        "· no promotional signature in replies;\n"
-        "· the first reply in a chat is still only your text.\n\n"
-        "Buy it under «My account» → «Buy premium» (Telegram Stars)."
-    )
 
 
 # --- Auto-reply list ---

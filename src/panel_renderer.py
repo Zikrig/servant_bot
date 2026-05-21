@@ -13,6 +13,11 @@ from config.i18n import (
     load_locale,
     normalize_locale,
 )
+from config.premium_copy import (
+    format_buy_premium_html,
+    format_help_premium_html,
+    format_premium_promo_html,
+)
 from src.ads import AD_LANGUAGES
 from src.subscription import LIMIT_SETTING_KEYS, PREMIUM_PRODUCTS, is_premium, parse_premium_end
 
@@ -171,35 +176,12 @@ class PanelRenderer:
         limits_config: dict[str, int],
         user: dict,
     ) -> str:
-        if reason == "scenarios":
-            title = self.t.PREMIUM_PROMO_SCENARIOS
-            subtitle = self.t.PREMIUM_PROMO_SUBTITLE_SCENARIOS
-        elif is_premium(user):
-            title = self.t.PREMIUM_PROMO_REPLIES_PREMIUM_TIER
-            subtitle = self.t.PREMIUM_PROMO_SUBTITLE_REPLIES_PREMIUM
-        else:
-            title = self.t.PREMIUM_PROMO_REPLIES
-            subtitle = self.t.PREMIUM_PROMO_SUBTITLE_REPLIES
-        basic_scenarios = limits_config["basic_max_scenarios"]
-        basic_replies = limits_config["basic_max_replies_per_month"]
-        premium_scenarios = limits_config["premium_max_scenarios"]
-        premium_replies = limits_config["premium_max_replies_per_month"]
-        if is_premium(user) and reason != "scenarios":
-            body = self.t.PREMIUM_PROMO_PREMIUM_TIER_LIMITS.format(
-                scenarios=premium_scenarios,
-                replies=premium_replies,
-            )
-            benefit = ""
-        else:
-            body = (
-                f"{self.t.PREMIUM_PROMO_BASIC_LIMITS.format(scenarios=basic_scenarios, replies=basic_replies)}\n\n"
-                f"{self.t.PREMIUM_PROMO_UPGRADE.format(scenarios=premium_scenarios, replies=premium_replies)}"
-            )
-            benefit = self.t.PREMIUM_PROMO_PREMIUM_BENEFIT
-        parts = [f"<b>{html.escape(title)}</b>", html.escape(subtitle), html.escape(body)]
-        if benefit:
-            parts.append(f"<i>{html.escape(benefit)}</i>")
-        return "\n\n".join(parts)
+        return format_premium_promo_html(
+            self.t,
+            reason=reason,
+            limits_config=limits_config,
+            user=user,
+        )
 
     def build_premium_promo_markup(self, *, show_main_menu: bool, show_buy: bool) -> dict:
         rows: list[list[dict]] = []
@@ -357,8 +339,8 @@ class PanelRenderer:
             ]
         }
 
-    def build_buy_premium_text(self) -> str:
-        return f"{self.t.BUY_PREMIUM_TITLE}\n\n{self.t.BUY_PREMIUM_BODY}"
+    def build_buy_premium_text(self, *, limits_config: dict[str, int]) -> str:
+        return format_buy_premium_html(self.t, limits_config=limits_config)
 
     def build_buy_premium_markup(self) -> dict:
         pay_labels = {
@@ -375,7 +357,7 @@ class PanelRenderer:
     def invoice_texts_for_product(self, product_id: str) -> tuple[str, str]:
         suffix = product_id.upper()
         title = getattr(self.t, f"INVOICE_{suffix}_TITLE", self.t.BUY_PREMIUM_TITLE)
-        description = getattr(self.t, f"INVOICE_{suffix}_DESC", self.t.BUY_PREMIUM_BODY)
+        description = getattr(self.t, f"INVOICE_{suffix}_DESC", self.t.BUY_PREMIUM_PAYMENT_NOTE)
         return title, description
 
     def build_purchases_text(self, purchases: list[dict]) -> str:
@@ -520,12 +502,7 @@ class PanelRenderer:
 
     def build_help_article_text(self, topic: str, *, limits_config: dict[str, int] | None = None) -> str:
         if topic == "premium" and limits_config is not None:
-            return self.t.help_premium_text(
-                basic_scenarios=limits_config["basic_max_scenarios"],
-                basic_replies=limits_config["basic_max_replies_per_month"],
-                premium_scenarios=limits_config["premium_max_scenarios"],
-                premium_replies=limits_config["premium_max_replies_per_month"],
-            )
+            return format_help_premium_html(self.t, limits_config=limits_config)
         articles = {
             "basics": self.t.HELP_BASICS,
             "setup": self.t.HELP_SETUP,
@@ -769,7 +746,7 @@ class PanelRenderer:
 
     @staticmethod
     def panel_parse_mode(current_view: str, *, step: str | None = None, draft: dict | None = None, editing: bool = False) -> str | None:
-        if current_view in {"scenario_card", "premium_promo"}:
+        if current_view in {"scenario_card", "premium_promo", "buy_premium"}:
             return "HTML"
         if current_view.startswith("help_"):
             return "HTML"
