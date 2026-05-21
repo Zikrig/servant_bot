@@ -20,14 +20,8 @@ from config.premium_copy import (
 )
 from src.ads import AD_LANGUAGES
 from src.ads_admin import format_ad_target_label
-from src.subscription import (
-    LIMIT_SETTING_KEYS,
-    PREMIUM_PRODUCTS,
-    PRICE_SETTING_KEYS,
-    is_premium,
-    parse_premium_end,
-    premium_products,
-)
+from src.premium_catalog import active_catalog_items, catalog_item_label
+from src.subscription import LIMIT_SETTING_KEYS, is_premium, parse_premium_end
 
 ADMIN_LIMIT_LABEL_ATTRS: dict[str, str] = {
     "basic_max_scenarios": "ADM_LIMIT_LABEL_BASIC_SCENARIOS",
@@ -36,32 +30,19 @@ ADMIN_LIMIT_LABEL_ATTRS: dict[str, str] = {
     "premium_max_replies_per_month": "ADM_LIMIT_LABEL_PREMIUM_REPLIES",
 }
 
-ADMIN_PRICE_LABEL_ATTRS: dict[str, str] = {
-    "price_1d": "ADM_PRICE_LABEL_1D",
-    "price_14d": "ADM_PRICE_LABEL_14D",
-    "price_30d": "ADM_PRICE_LABEL_30D",
-    "price_90d": "ADM_PRICE_LABEL_90D",
-    "price_365d": "ADM_PRICE_LABEL_365D",
-}
-
-PRODUCT_PAY_LABEL_ATTRS: dict[str, str] = {
-    "1d": "PAY_LABEL_1D",
-    "14d": "PAY_LABEL_14D",
-    "30d": "PAY_LABEL_30D",
-    "90d": "PAY_LABEL_90D",
-    "365d": "PAY_LABEL_365D",
-}
 
 
 class PanelRenderer:
     DEFAULT_STEEL_PAUSE_MINUTES = 3
 
     def __init__(self, *, support_email: str = "") -> None:
+        self._locale = DEFAULT_LOCALE
         self.t = load_locale(DEFAULT_LOCALE)
         self.support_email = support_email.strip()
 
     def set_locale(self, locale: str) -> None:
-        self.t = load_locale(locale)
+        self._locale = normalize_locale(locale)
+        self.t = load_locale(self._locale)
 
     def _language_name(self, locale: str) -> str:
         names = {
@@ -223,7 +204,7 @@ class PanelRenderer:
             "inline_keyboard": [
                 [{"text": self.t.BTN_ADM_LANGUAGE_LINKS, "callback_data": "adm:links"}],
                 [{"text": self.t.BTN_ADM_LIMITS, "callback_data": "adm:limits"}],
-                [{"text": self.t.BTN_ADM_PRICES, "callback_data": "adm:prices"}],
+                [{"text": self.t.BTN_ADM_PRODUCTS, "callback_data": "adm:products"}],
                 [{"text": self.t.BTN_ADM_ADS, "callback_data": "adm:ads"}],
             ]
         }
@@ -366,45 +347,86 @@ class PanelRenderer:
             ]
         }
 
-    def _admin_price_label(self, key: str) -> str:
-        attr = ADMIN_PRICE_LABEL_ATTRS.get(key, key)
-        return getattr(self.t, attr, key)
+    def _panel_locale_code(self) -> str:
+        return self._locale
 
-    def build_admin_prices_text(self, prices_config: dict[str, int]) -> str:
-        lines = [self.t.ADM_PRICES_TITLE, ""]
-        for key in PRICE_SETTING_KEYS:
-            lines.append(f"{self._admin_price_label(key)}: {prices_config[key]} ⭐")
+    def build_admin_products_text(self, catalog: list[dict]) -> str:
+        lines = [self.t.ADM_PRODUCTS_TITLE, ""]
+        if not catalog:
+            lines.append(self.t.ADM_PRODUCTS_EMPTY)
+        else:
+            locale = self._panel_locale_code()
+            for item in catalog:
+                marker = "🟢" if item.get("active") else "🔴"
+                lines.append(
+                    self.t.ADM_PRODUCT_LINE.format(
+                        marker=marker,
+                        label=catalog_item_label(item, locale),
+                        days=item["days"],
+                        stars=item["stars"],
+                    )
+                )
         return "\n".join(lines)
 
-    def build_admin_prices_markup(self, prices_config: dict[str, int]) -> dict:
+    def build_admin_products_markup(self, catalog: list[dict]) -> dict:
+        locale = self._panel_locale_code()
         rows: list[list[dict]] = []
-        for key in PRICE_SETTING_KEYS:
-            label = self._admin_price_label(key)
+        for item in catalog:
+            marker = "🟢" if item.get("active") else "🔴"
+            label = catalog_item_label(item, locale)
             rows.append(
                 [
                     {
-                        "text": f"{label}: {prices_config[key]} ⭐",
-                        "callback_data": f"adm:price:{key}",
+                        "text": f"{marker} {label} · {item['days']}d · {item['stars']}⭐",
+                        "callback_data": f"adm:prod:edit:{item['id']}",
                     }
                 ]
             )
+        rows.append([{"text": self.t.BTN_ADM_PRODUCT_ADD, "callback_data": "adm:prod:new"}])
         rows.append([{"text": self.t.BTN_BACK, "callback_data": "adm:menu"}])
         return {"inline_keyboard": rows}
 
-    def build_admin_price_edit_text(self, key: str) -> str:
-        return self.t.ADM_PRICE_EDIT_PROMPT.format(label=self._admin_price_label(key))
+    def build_admin_product_edit_text(self, draft: dict) -> str:
+        product_id = draft.get("id") or "—"
+        title = (
+            self.t.ADM_PRODUCT_EDIT_TITLE.format(id=product_id)
+            if draft.get("_existing")
+            else self.t.BTN_ADM_PRODUCT_ADD
+        )
+        locale = self._panel_locale_code()
+        labels = draft.get("labels") or {}
+        label = str(labels.get(locale) or "").strip() or "—"
+        emoji = LOCALE_EMOJI.get(locale, locale)
+        return (
+            f"{title}\n\n"
+            f"{self.t.ADM_PRODUCT_FIELD_ID.format(id=product_id)}\n"
+            f"{self.t.ADM_PRODUCT_FIELD_LABEL.format(locale=emoji, label=label)}\n"
+            f"{self.t.ADM_PRODUCT_FIELD_DAYS.format(days=draft.get('days') or '—')}\n"
+            f"{self.t.ADM_PRODUCT_FIELD_STARS.format(stars=draft.get('stars') or '—')}\n\n"
+            f"{self.t.ADM_PRODUCT_FIELD_LANGS}"
+        )
 
-    def build_admin_price_edit_markup(self) -> dict:
-        return {
-            "inline_keyboard": [
-                [{"text": self.t.BTN_BACK, "callback_data": "adm:prices"}],
-            ]
-        }
+    def build_admin_product_edit_markup(self, draft: dict) -> dict:
+        active_marker = "🟢" if draft.get("active", True) else "🔴"
+        rows: list[list[dict]] = [
+            [{"text": self.t.BTN_ADM_PRODUCT_EDIT_LABEL, "callback_data": "adm:prod:field:label"}],
+            [{"text": self.t.BTN_ADM_PRODUCT_EDIT_DAYS, "callback_data": "adm:prod:field:days"}],
+            [{"text": self.t.BTN_ADM_PRODUCT_EDIT_STARS, "callback_data": "adm:prod:field:stars"}],
+            [{"text": f"{active_marker} {self.t.BTN_ADM_PRODUCT_TOGGLE}", "callback_data": "adm:prod:toggle"}],
+            [{"text": self.t.BTN_ADM_PRODUCT_SAVE, "callback_data": "adm:prod:save"}],
+        ]
+        if draft.get("_existing") and draft.get("id"):
+            rows.append(
+                [{"text": self.t.BTN_ADM_PRODUCT_DELETE, "callback_data": f"adm:prod:del:{draft['id']}"}]
+            )
+        back = "adm:products" if draft.get("_existing") else "adm:products"
+        rows.append([{"text": self.t.BTN_BACK, "callback_data": back}])
+        return {"inline_keyboard": rows}
 
-    def _pay_button_label(self, product_id: str, stars: int) -> str:
-        attr = PRODUCT_PAY_LABEL_ATTRS.get(product_id, product_id)
-        duration = getattr(self.t, attr, product_id)
-        return f"{duration} — {stars} ⭐"
+    def _pay_button_label(self, item: dict) -> str:
+        locale = self._panel_locale_code()
+        label = catalog_item_label(item, locale)
+        return f"{label} — {item['stars']} ⭐"
 
     def build_account_text(self, user: dict, *, used: int, limit: int) -> str:
         premium_end = parse_premium_end(user.get("premium_end"))
@@ -427,25 +449,31 @@ class PanelRenderer:
     def build_buy_premium_text(self, *, limits_config: dict[str, int]) -> str:
         return format_buy_premium_html(self.t, limits_config=limits_config)
 
-    def build_buy_premium_markup(self, *, prices_config: dict[str, int]) -> dict:
-        products = premium_products(prices_config)
+    def build_buy_premium_markup(self, *, catalog: list[dict]) -> dict:
         rows = [
             [
                 {
-                    "text": self._pay_button_label(p.product_id, p.stars),
-                    "callback_data": f"pay:{p.product_id}",
+                    "text": self._pay_button_label(item),
+                    "callback_data": f"pay:{item['id']}",
                 }
             ]
-            for p in products
+            for item in active_catalog_items(catalog)
         ]
         rows.append([{"text": self.t.BTN_BACK, "callback_data": "menu:account"}])
         return {"inline_keyboard": rows}
 
-    def invoice_texts_for_product(self, product_id: str) -> tuple[str, str]:
-        suffix = product_id.upper()
-        title = getattr(self.t, f"INVOICE_{suffix}_TITLE", self.t.BUY_PREMIUM_TITLE)
-        description = getattr(self.t, f"INVOICE_{suffix}_DESC", self.t.BUY_PREMIUM_PAYMENT_NOTE)
-        return title, description
+    def invoice_texts_for_product(self, product_id: str, *, catalog: list[dict]) -> tuple[str, str]:
+        from src.premium_catalog import find_catalog_item
+
+        item = find_catalog_item(catalog, product_id)
+        if not item:
+            return self.t.BUY_PREMIUM_TITLE, self.t.BUY_PREMIUM_PAYMENT_NOTE
+        locale = self._panel_locale_code()
+        label = catalog_item_label(item, locale)
+        return (
+            self.t.INVOICE_PREMIUM_TITLE.format(label=label),
+            self.t.INVOICE_PREMIUM_DESC.format(days=item["days"]),
+        )
 
     def build_purchases_text(self, purchases: list[dict], *, page: int, total_count: int, page_size: int = 10) -> str:
         if not total_count:

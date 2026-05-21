@@ -9,6 +9,7 @@ from datetime import datetime, timedelta, timezone
 from config.i18n import (
     DEFAULT_TIMEZONE_OFFSET_MINUTES,
     LOCALE_EMOJI,
+    SUPPORTED_LOCALES,
     build_bot_deep_link,
     normalize_locale,
     parse_start_language,
@@ -19,17 +20,21 @@ from src.scenario_manager import ScenarioManager
 from src.storage import Storage
 from src.ads import compose_outgoing_reply
 from src.ads_admin import normalize_ad_target_sends
+from src.premium_catalog import (
+    find_catalog_item,
+    normalize_catalog_item,
+    parse_invoice_payload,
+    remove_catalog_item,
+    upsert_catalog_item,
+    validate_new_product_id,
+)
 from src.subscription import (
     DEFAULT_LIMITS,
-    DEFAULT_PRICES,
-    PRODUCTS_BY_ID,
     extend_premium_end,
     invoice_payload,
     is_premium,
     month_key_for_user,
-    parse_invoice_payload,
     parse_premium_end,
-    stars_for_product,
     tier_limits,
 )
 from src.telegram_client import TelegramApiError, TelegramClient
@@ -260,14 +265,27 @@ class BotService:
             key = state.get("active_submenu") or ""
             text = self.panel.build_admin_limit_edit_text(key)
             markup = self.panel.build_admin_limit_edit_markup()
-        elif current_view == "admin_prices":
-            prices_config = await self.storage.get_prices_config()
-            text = self.panel.build_admin_prices_text(prices_config)
-            markup = self.panel.build_admin_prices_markup(prices_config)
-        elif current_view == "admin_price_edit":
-            key = state.get("active_submenu") or ""
-            text = self.panel.build_admin_price_edit_text(key)
-            markup = self.panel.build_admin_price_edit_markup()
+        elif current_view == "admin_products":
+            catalog = await self.storage.get_premium_catalog()
+            text = self.panel.build_admin_products_text(catalog)
+            markup = self.panel.build_admin_products_markup(catalog)
+        elif current_view == "admin_product_edit":
+            draft = self._admin_product_draft(state)
+            pending = state.get("pending_field") or ""
+            if pending == "admin_prod:id":
+                text = self.panel.t.ADM_PRODUCT_PROMPT_ID
+            elif pending == "admin_prod:label":
+                locale_code = self.panel._panel_locale_code()
+                text = self.panel.t.ADM_PRODUCT_PROMPT_LABEL.format(
+                    locale=LOCALE_EMOJI.get(locale_code, locale_code),
+                )
+            elif pending == "admin_prod:days":
+                text = self.panel.t.ADM_PRODUCT_PROMPT_DAYS
+            elif pending == "admin_prod:stars":
+                text = self.panel.t.ADM_PRODUCT_PROMPT_STARS
+            else:
+                text = self.panel.build_admin_product_edit_text(draft)
+            markup = self.panel.build_admin_product_edit_markup(draft)
         elif current_view == "admin_ads":
             ads = await self.storage.list_ads()
             text = self.panel.build_admin_ads_text(ads)
@@ -291,9 +309,9 @@ class BotService:
             markup = self.panel.build_account_markup()
         elif current_view == "buy_premium":
             limits_config = await self.storage.get_limits_config()
-            prices_config = await self.storage.get_prices_config()
+            catalog = await self.storage.get_premium_catalog()
             text = self.panel.build_buy_premium_text(limits_config=limits_config)
-            markup = self.panel.build_buy_premium_markup(prices_config=prices_config)
+            markup = self.panel.build_buy_premium_markup(catalog=catalog)
             parse_mode = "HTML"
         elif current_view == "purchases":
             page = int(state.get("active_submenu") or "0")
@@ -484,20 +502,17 @@ class BotService:
         await self._start_new_wizard(chat_id, user_id)
 
     async def _send_premium_invoice(self, chat_id: int, product_id: str) -> None:
-        product = PRODUCTS_BY_ID.get(product_id)
-        if not product:
+        catalog = await self.storage.get_premium_catalog()
+        item = find_catalog_item(catalog, product_id)
+        if not item or not item.get("active"):
             return
-        prices_config = await self.storage.get_prices_config()
-        stars = stars_for_product(product_id, prices_config)
-        if stars is None:
-            return
-        title, description = self.panel.invoice_texts_for_product(product_id)
+        title, description = self.panel.invoice_texts_for_product(product_id, catalog=catalog)
         await self.telegram.send_invoice(
             chat_id,
             title=title,
             description=description,
             payload=invoice_payload(product_id),
-            stars=stars,
+            stars=int(item["stars"]),
         )
 
     async def handle_pre_checkout_query(self, pre_checkout_query: dict) -> None:
@@ -510,17 +525,17 @@ class BotService:
                 self._sync_locale(user)
         invoice = pre_checkout_query.get("invoice_payload", "")
         total_amount = int(pre_checkout_query.get("total_amount", 0))
-        product_id = parse_invoice_payload(invoice)
+        catalog = await self.storage.get_premium_catalog()
+        product_id = parse_invoice_payload(invoice, catalog)
         t = self.panel.t
         ok = False
         error_message = t.ERR_PAYMENT_INVALID
         if product_id and telegram_user_id:
-            product = PRODUCTS_BY_ID.get(product_id)
-            prices_config = await self.storage.get_prices_config()
-            expected_stars = stars_for_product(product_id, prices_config) if product else None
-            if product and expected_stars is not None and total_amount == expected_stars:
+            item = find_catalog_item(catalog, product_id)
+            expected_stars = int(item["stars"]) if item and item.get("active") else None
+            if expected_stars is not None and total_amount == expected_stars:
                 ok = True
-            elif product:
+            elif item:
                 error_message = t.ERR_PAYMENT_AMOUNT
         await self.telegram.answer_pre_checkout_query(query_id, ok=ok, error_message=None if ok else error_message)
 
@@ -538,18 +553,20 @@ class BotService:
             return
         if await self.storage.purchase_exists(charge_id):
             return
-        product_id = parse_invoice_payload(payment.get("invoice_payload", ""))
-        product = PRODUCTS_BY_ID.get(product_id) if product_id else None
-        if not product:
+        catalog = await self.storage.get_premium_catalog()
+        product_id = parse_invoice_payload(payment.get("invoice_payload", ""), catalog)
+        item = find_catalog_item(catalog, product_id) if product_id else None
+        if not item:
             return
+        days_added = int(item["days"])
         current_end = parse_premium_end(user.get("premium_end"))
-        new_end = extend_premium_end(current_end, product.days)
+        new_end = extend_premium_end(current_end, days_added)
         new_end_iso = new_end.isoformat()
         recorded = await self.storage.record_premium_purchase(
             user_id=user_id,
             telegram_payment_charge_id=charge_id,
-            stars_amount=int(payment.get("total_amount", product.stars)),
-            days_added=product.days,
+            stars_amount=int(payment.get("total_amount", item["stars"])),
+            days_added=days_added,
             premium_end_after=new_end_iso,
         )
         if not recorded:
@@ -996,6 +1013,49 @@ class BotService:
             lines.append(f"{LOCALE_EMOJI[code]} {names[code]}: {url}")
         await self.telegram.send_message(chat_id, "\n".join(lines))
 
+    @staticmethod
+    def _admin_product_draft(state: dict) -> dict:
+        draft = dict(state.get("draft_data") or {})
+        product = dict(draft.get("_admin_product") or {})
+        product.setdefault("labels", {})
+        product.setdefault("active", True)
+        product.setdefault("days", 1)
+        product.setdefault("stars", 1)
+        return product
+
+    async def _set_admin_product_draft(self, user_id: int, product_draft: dict) -> None:
+        state = await self.storage.get_chat_state(user_id)
+        draft = dict(state.get("draft_data") or {})
+        draft["_admin_product"] = product_draft
+        await self.storage.update_chat_state(user_id, draft_data=draft)
+
+    def _fill_product_labels(self, product_draft: dict) -> None:
+        labels = dict(product_draft.get("labels") or {})
+        locale = self.panel._panel_locale_code()
+        primary = str(labels.get(locale) or "").strip()
+        fallback = primary or str(product_draft.get("id") or "")
+        for code in SUPPORTED_LOCALES:
+            if not str(labels.get(code) or "").strip():
+                labels[code] = fallback
+        product_draft["labels"] = labels
+
+    async def _show_admin_product_edit(
+        self,
+        chat_id: int,
+        user_id: int,
+        product_draft: dict,
+        *,
+        pending_field: str | None = None,
+    ) -> None:
+        await self._set_admin_product_draft(user_id, product_draft)
+        await self._show_view(
+            chat_id,
+            user_id,
+            "admin_product_edit",
+            pending_field=pending_field,
+            active_submenu=str(product_draft.get("id") or "new"),
+        )
+
     async def _show_admin_menu(self, chat_id: int, user_id: int) -> None:
         await self._show_view(
             chat_id,
@@ -1056,30 +1116,52 @@ class BotService:
             ad_draft["target_sends"] = target
             await self._show_admin_ad_edit(chat_id, user_id, ad_draft, pending_field=None)
             return True
-        if field.startswith("admin_price:"):
-            key = field.removeprefix("admin_price:")
-            if key not in DEFAULT_PRICES:
-                return False
+        if field == "admin_prod:id":
+            catalog = await self.storage.get_premium_catalog()
+            product_id = validate_new_product_id(text.strip(), catalog)
+            if not product_id:
+                await self.telegram.send_message(chat_id, self.panel.t.ADM_PRODUCT_INVALID_ID)
+                return True
+            product_draft = self._admin_product_draft(state)
+            product_draft["id"] = product_id
+            product_draft["_existing"] = False
+            await self._show_admin_product_edit(chat_id, user_id, product_draft, pending_field=None)
+            return True
+        if field == "admin_prod:label":
+            product_draft = self._admin_product_draft(state)
+            label = text.strip()
+            if not label:
+                await self.telegram.send_message(chat_id, self.panel.t.ADM_PRODUCT_NEED_LABEL)
+                return True
+            locale = self.panel._panel_locale_code()
+            labels = dict(product_draft.get("labels") or {})
+            labels[locale] = label
+            product_draft["labels"] = labels
+            await self._show_admin_product_edit(chat_id, user_id, product_draft, pending_field=None)
+            return True
+        if field == "admin_prod:days":
+            product_draft = self._admin_product_draft(state)
             try:
-                value = int(text.strip())
-                if value < 1:
+                days = int(text.strip())
+                if days < 1:
                     raise ValueError
             except ValueError:
-                await self.telegram.send_message(chat_id, self.panel.t.ADM_PRICE_INVALID)
+                await self.telegram.send_message(chat_id, self.panel.t.ADM_PRODUCT_INVALID_DAYS)
                 return True
-            await self.storage.set_price_setting(key, value)
-            await self._show_view(
-                chat_id,
-                user_id,
-                "admin_prices",
-                pending_field=None,
-                active_submenu=None,
-            )
-            label = self.panel._admin_price_label(key)
-            await self.telegram.send_message(
-                chat_id,
-                self.panel.t.ADM_PRICE_SAVED.format(label=label, value=value),
-            )
+            product_draft["days"] = days
+            await self._show_admin_product_edit(chat_id, user_id, product_draft, pending_field=None)
+            return True
+        if field == "admin_prod:stars":
+            product_draft = self._admin_product_draft(state)
+            try:
+                stars = int(text.strip())
+                if stars < 1:
+                    raise ValueError
+            except ValueError:
+                await self.telegram.send_message(chat_id, self.panel.t.ADM_PRODUCT_INVALID_STARS)
+                return True
+            product_draft["stars"] = stars
+            await self._show_admin_product_edit(chat_id, user_id, product_draft, pending_field=None)
             return True
         if not field.startswith("admin_limit:"):
             return False
@@ -1657,24 +1739,111 @@ class BotService:
                 active_submenu=key,
             )
             return
-        if data == "adm:prices":
+        if data in {"adm:prices", "adm:products"}:
             if not self._is_admin(int(user.get("telegram_user_id", 0))):
                 return
-            await self._show_view(chat_id, user_id, "admin_prices", pending_field=None)
+            await self._show_view(chat_id, user_id, "admin_products", pending_field=None, draft_data={})
             return
-        if data.startswith("adm:price:"):
+        if data == "adm:prod:new":
             if not self._is_admin(int(user.get("telegram_user_id", 0))):
                 return
-            key = data.removeprefix("adm:price:")
-            if key not in DEFAULT_PRICES:
-                return
-            await self._show_view(
+            await self._show_admin_product_edit(
                 chat_id,
                 user_id,
-                "admin_price_edit",
-                pending_field=f"admin_price:{key}",
-                active_submenu=key,
+                {
+                    "id": "",
+                    "days": 1,
+                    "stars": 1,
+                    "active": True,
+                    "labels": {},
+                    "_existing": False,
+                },
+                pending_field="admin_prod:id",
             )
+            return
+        if data.startswith("adm:prod:edit:"):
+            if not self._is_admin(int(user.get("telegram_user_id", 0))):
+                return
+            product_id = data.rsplit(":", 1)[-1]
+            catalog = await self.storage.get_premium_catalog()
+            item = find_catalog_item(catalog, product_id)
+            if not item:
+                return
+            await self._show_admin_product_edit(
+                chat_id,
+                user_id,
+                {
+                    "id": item["id"],
+                    "days": item["days"],
+                    "stars": item["stars"],
+                    "active": item.get("active", True),
+                    "labels": dict(item.get("labels") or {}),
+                    "_existing": True,
+                },
+            )
+            return
+        if data == "adm:prod:field:label":
+            if not self._is_admin(int(user.get("telegram_user_id", 0))):
+                return
+            product_draft = self._admin_product_draft(await self.storage.get_chat_state(user_id))
+            await self._show_admin_product_edit(chat_id, user_id, product_draft, pending_field="admin_prod:label")
+            return
+        if data == "adm:prod:field:days":
+            if not self._is_admin(int(user.get("telegram_user_id", 0))):
+                return
+            product_draft = self._admin_product_draft(await self.storage.get_chat_state(user_id))
+            await self._show_admin_product_edit(chat_id, user_id, product_draft, pending_field="admin_prod:days")
+            return
+        if data == "adm:prod:field:stars":
+            if not self._is_admin(int(user.get("telegram_user_id", 0))):
+                return
+            product_draft = self._admin_product_draft(await self.storage.get_chat_state(user_id))
+            await self._show_admin_product_edit(chat_id, user_id, product_draft, pending_field="admin_prod:stars")
+            return
+        if data == "adm:prod:toggle":
+            if not self._is_admin(int(user.get("telegram_user_id", 0))):
+                return
+            product_draft = self._admin_product_draft(await self.storage.get_chat_state(user_id))
+            if not product_draft.get("id"):
+                return
+            product_draft["active"] = not bool(product_draft.get("active", True))
+            catalog = await self.storage.get_premium_catalog()
+            self._fill_product_labels(product_draft)
+            normalized = normalize_catalog_item(product_draft)
+            if normalized:
+                await self.storage.save_premium_catalog(upsert_catalog_item(catalog, normalized))
+            await self._show_admin_product_edit(chat_id, user_id, product_draft)
+            return
+        if data == "adm:prod:save":
+            if not self._is_admin(int(user.get("telegram_user_id", 0))):
+                return
+            product_draft = self._admin_product_draft(await self.storage.get_chat_state(user_id))
+            if not product_draft.get("id"):
+                await self._show_admin_product_edit(
+                    chat_id,
+                    user_id,
+                    product_draft,
+                    pending_field="admin_prod:id",
+                )
+                return
+            self._fill_product_labels(product_draft)
+            normalized = normalize_catalog_item(product_draft)
+            if not normalized:
+                await self.telegram.send_message(chat_id, self.panel.t.ADM_PRODUCT_NEED_LABEL)
+                return
+            catalog = await self.storage.get_premium_catalog()
+            await self.storage.save_premium_catalog(upsert_catalog_item(catalog, normalized))
+            await self.telegram.send_message(chat_id, self.panel.t.ADM_PRODUCT_SAVED)
+            await self._show_view(chat_id, user_id, "admin_products", pending_field=None, draft_data={})
+            return
+        if data.startswith("adm:prod:del:"):
+            if not self._is_admin(int(user.get("telegram_user_id", 0))):
+                return
+            product_id = data.rsplit(":", 1)[-1]
+            catalog = await self.storage.get_premium_catalog()
+            await self.storage.save_premium_catalog(remove_catalog_item(catalog, product_id))
+            await self.telegram.send_message(chat_id, self.panel.t.ADM_PRODUCT_DELETED)
+            await self._show_view(chat_id, user_id, "admin_products", pending_field=None, draft_data={})
             return
         if data == "adm:ads":
             if not self._is_admin(int(user.get("telegram_user_id", 0))):

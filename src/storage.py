@@ -9,7 +9,13 @@ import aiosqlite
 from config.i18n import normalize_locale
 
 from src.ads import AD_LANGUAGES, normalize_ad_languages
-from src.subscription import DEFAULT_LIMITS, DEFAULT_PREMIUM_END, DEFAULT_PRICES, PRICE_SETTING_KEYS
+from src.premium_catalog import (
+    CATALOG_SETTING_KEY,
+    default_catalog_items,
+    merge_legacy_prices,
+    normalize_catalog,
+)
+from src.subscription import DEFAULT_LIMITS, DEFAULT_PREMIUM_END, DEFAULT_PRICES
 
 
 _MISSING = object()
@@ -260,6 +266,39 @@ class Storage:
                 ON CONFLICT(key) DO UPDATE SET value = excluded.value
                 """,
                 (key, str(int(value))),
+            )
+            await conn.commit()
+
+    async def get_premium_catalog(self) -> list[dict]:
+        async with aiosqlite.connect(self.db_path) as conn:
+            conn.row_factory = aiosqlite.Row
+            row = await self._fetchone(
+                conn,
+                "SELECT value FROM app_settings WHERE key = ?",
+                (CATALOG_SETTING_KEY,),
+            )
+        if row and row["value"]:
+            try:
+                parsed = json.loads(row["value"])
+                if isinstance(parsed, list):
+                    return normalize_catalog(parsed)
+            except (TypeError, ValueError, json.JSONDecodeError):
+                pass
+        prices_config = await self.get_prices_config()
+        items = merge_legacy_prices(default_catalog_items(), prices_config)
+        await self.save_premium_catalog(items)
+        return items
+
+    async def save_premium_catalog(self, items: list[dict]) -> None:
+        catalog = normalize_catalog(items)
+        payload = json.dumps(catalog, ensure_ascii=False)
+        async with aiosqlite.connect(self.db_path) as conn:
+            await conn.execute(
+                """
+                INSERT INTO app_settings (key, value) VALUES (?, ?)
+                ON CONFLICT(key) DO UPDATE SET value = excluded.value
+                """,
+                (CATALOG_SETTING_KEY, payload),
             )
             await conn.commit()
 
