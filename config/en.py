@@ -39,7 +39,8 @@ MAIN_GREETING_EMPTY = (
 
 MAIN_GREETING = (
     "Hi.\n\n"
-    "Here you can set up auto-replies for chats where you manage conversations and added the bot as an administrator.\n"
+    "Here you can set up auto-replies for chats where the bot is added as a manager "
+    "via your chat automation settings.\n"
     "First create a scenario, then turn it on. After that the bot will wait for your pause and reply only when the conditions you set are met."
 )
 

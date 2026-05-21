@@ -39,8 +39,8 @@ MAIN_GREETING_EMPTY = (
 
 MAIN_GREETING = (
     "Hola.\n\n"
-    "Aquí puedes configurar autorespuestas para los chats en los que gestionas la conversación "
-    "y has añadido al bot como administrador.\n"
+    "Aquí puedes configurar autorespuestas para los chats en los que el bot está como gestor "
+    "desde la configuración de automatización de chats.\n"
     "Primero crea un escenario y luego actívalo. Después, el bot esperará tu pausa y responderá "
     "solo según las condiciones que definas."
 )
