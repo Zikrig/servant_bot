@@ -91,7 +91,7 @@ server {
 docker compose up --build -d
 ```
 
-3. Локально на сервере: `http://127.0.0.1:8081` (или порт из `DB_ADMIN_PORT`). Пароль для входа в sqlite-web — значение `DB_ADMIN_PASSWORD` из `.env` (передаётся как `SQLITE_WEB_PASSWORD`).
+3. Локально на сервере: `http://127.0.0.1:8099` (или порт из `DB_ADMIN_PORT`). Пароль для входа в sqlite-web — значение `DB_ADMIN_PASSWORD` из `.env` (передаётся как `SQLITE_WEB_PASSWORD`).
 
 Порт по умолчанию привязан только к `127.0.0.1`, чтобы база не светилась в интернет без прокси. Для доступа снаружи добавьте в `nginx` отдельный location (лучше с дополнительным basic auth):
 
@@ -100,13 +100,15 @@ location /db/ {
     auth_basic "Database admin";
     auth_basic_user_file /etc/nginx/.htpasswd_db;
 
-    proxy_pass http://127.0.0.1:8099/;
+    proxy_pass http://127.0.0.1:8099/db/;
     proxy_set_header Host $host;
     proxy_set_header X-Real-IP $remote_addr;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     proxy_set_header X-Forwarded-Proto $scheme;
 }
 ```
+
+Важно: в `docker-compose` для db-admin задан `-u /db` (префикс URL), иначе после входа редирект уйдёт на `/login/` вместо `/db/login/` и nginx вернёт 404.
 
 Создать пароль для nginx: `htpasswd -c /etc/nginx/.htpasswd_db your_login`.
 
