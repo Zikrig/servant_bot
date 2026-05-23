@@ -24,6 +24,9 @@ services:
       - "127.0.0.1:${DB_ADMIN_PORT:-8081}:8080"
     volumes:
       - sqlite_data:/data
+    environment:
+      # -P only enables auth; password value comes from this env var (sqlite-web API)
+      SQLITE_WEB_PASSWORD: ${DB_ADMIN_PASSWORD:?Add DB_ADMIN_PASSWORD=... to .env on the server}
     entrypoint: ["sqlite_web"]
     command:
       - /data/bot.sqlite3
@@ -31,7 +34,6 @@ services:
       - "0.0.0.0"
       - -x
       - -P
-      - "${DB_ADMIN_PASSWORD:?Add DB_ADMIN_PASSWORD=... to .env on the server}"
     depends_on:
       - bot
     restart: unless-stopped
