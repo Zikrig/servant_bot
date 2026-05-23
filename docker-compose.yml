@@ -16,12 +16,11 @@ services:
       retries: 3
       start_period: 15s
 
-  # Web UI for SQLite: tables, SQL, row edit. Enable: docker compose --profile db-admin up -d
+  # Web UI for SQLite: tables, SQL, row edit (starts with bot via docker compose up)
   db-admin:
     image: coleifer/sqlite-web
     container_name: servant_bot_db_admin
-    profiles:
-      - db-admin
+    entrypoint: ["sqlite_web"]
     ports:
       - "127.0.0.1:${DB_ADMIN_PORT:-8081}:8080"
     volumes:
@@ -33,6 +32,8 @@ services:
       - -x
       - -P
       - "${DB_ADMIN_PASSWORD:?Set DB_ADMIN_PASSWORD in .env}"
+    depends_on:
+      - bot
     restart: unless-stopped
 
 volumes:
