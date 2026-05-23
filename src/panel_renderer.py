@@ -203,6 +203,7 @@ class PanelRenderer:
         return {
             "inline_keyboard": [
                 [{"text": self.t.BTN_ADM_LANGUAGE_LINKS, "callback_data": "adm:links"}],
+                [{"text": self.t.BTN_ADM_STATS, "callback_data": "adm:stats"}],
                 [{"text": self.t.BTN_ADM_LIMITS, "callback_data": "adm:limits"}],
                 [{"text": self.t.BTN_ADM_PRODUCTS, "callback_data": "adm:products"}],
                 [{"text": self.t.BTN_ADM_GIFT_PREMIUM, "callback_data": "adm:gift"}],
@@ -316,6 +317,16 @@ class PanelRenderer:
     def _admin_limit_label(self, key: str) -> str:
         attr = ADMIN_LIMIT_LABEL_ATTRS.get(key, key)
         return getattr(self.t, attr, key)
+
+    def build_admin_stats_text(self, user_count: int) -> str:
+        return f"{self.t.ADM_STATS_TITLE}\n\n{self.t.ADM_STATS_USERS.format(count=user_count)}"
+
+    def build_admin_stats_markup(self) -> dict:
+        return {
+            "inline_keyboard": [
+                [{"text": self.t.BTN_BACK, "callback_data": "adm:menu"}],
+            ]
+        }
 
     def build_admin_limits_text(self, limits_config: dict[str, int]) -> str:
         lines = [self.t.ADM_LIMITS_TITLE, ""]

@@ -344,6 +344,11 @@ class Storage:
             row = await self._fetchone(conn, "SELECT * FROM users WHERE id = ?", (user_id,))
             return dict(row) if row else None
 
+    async def count_users(self) -> int:
+        async with aiosqlite.connect(self.db_path) as conn:
+            row = await self._fetchone(conn, "SELECT COUNT(*) FROM users")
+            return int(row[0])
+
     async def get_users_by_telegram_ids(self, telegram_user_ids: list[int]) -> list[dict]:
         if not telegram_user_ids:
             return []

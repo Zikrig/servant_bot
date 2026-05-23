@@ -80,6 +80,38 @@ server {
 
 Важно: `WEBHOOK_PUBLIC_URL` должен совпадать с публичным HTTPS-доменом, который обслуживает `nginx`.
 
+## Просмотр и правка базы данных (sqlite-web)
+
+Для SQLite удобен веб-интерфейс [sqlite-web](https://github.com/coleifer/sqlite-web): таблицы, SQL-запросы, редактирование строк.
+
+1. В `.env` задайте `DB_ADMIN_PASSWORD` (обязательно сложный пароль).
+2. Запустите сервис админки вместе с ботом:
+
+```bash
+docker compose --profile db-admin up -d
+```
+
+3. Локально на сервере: `http://127.0.0.1:8099` (логин/пароль — значение `DB_ADMIN_PASSWORD`).
+
+Порт по умолчанию привязан только к `127.0.0.1`, чтобы база не светилась в интернет без прокси. Для доступа снаружи добавьте в `nginx` отдельный location (лучше с дополнительным basic auth):
+
+```nginx
+location /db/ {
+    auth_basic "Database admin";
+    auth_basic_user_file /etc/nginx/.htpasswd_db;
+
+    proxy_pass http://127.0.0.1:8099/;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+}
+```
+
+Создать пароль для nginx: `htpasswd -c /etc/nginx/.htpasswd_db your_login`.
+
+Альтернативы: [Adminer](https://www.adminer.org/) (универсальный, один PHP-файл), [Datasette](https://datasette.io/) (удобен для аналитики и публикации данных). Для этого проекта достаточно sqlite-web — тот же том `sqlite_data`, что и у бота.
+
 ## UX-флоу для пользователя
 
 - `/start` в личном чате — показать приветствие и главное меню.

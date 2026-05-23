@@ -258,6 +258,10 @@ class BotService:
         elif current_view == "admin_menu":
             text = self.panel.build_admin_menu_text()
             markup = self.panel.build_admin_menu_markup()
+        elif current_view == "admin_stats":
+            user_count = await self.storage.count_users()
+            text = self.panel.build_admin_stats_text(user_count)
+            markup = self.panel.build_admin_stats_markup()
         elif current_view == "admin_limits":
             limits_config = await self.storage.get_limits_config()
             text = self.panel.build_admin_limits_text(limits_config)
@@ -1814,6 +1818,11 @@ class BotService:
                 "admin_gift_premium",
                 pending_field="admin_gift:user_id",
             )
+            return
+        if data == "adm:stats":
+            if not self._is_admin(int(user.get("telegram_user_id", 0))):
+                return
+            await self._show_view(chat_id, user_id, "admin_stats", pending_field=None)
             return
         if data == "adm:limits":
             if not self._is_admin(int(user.get("telegram_user_id", 0))):
