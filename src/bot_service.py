@@ -66,14 +66,14 @@ class BotService:
         panel: PanelRenderer,
         telegram: TelegramClient,
         bot_username: str | None,
-        examples_dir: str | Path = "/app/examples",
+        pics_dir: str | Path = "/app/config/pics",
     ) -> None:
         self.storage = storage
         self.scenarios = scenarios
         self.panel = panel
         self.telegram = telegram
         self.bot_username = bot_username.lstrip("@").lower() if bot_username else ""
-        self.examples_dir = Path(examples_dir)
+        self.pics_dir = Path(pics_dir)
         self.logger = logging.getLogger(__name__)
 
     def set_bot_username(self, bot_username: str) -> None:
@@ -92,17 +92,17 @@ class BotService:
     async def _get_cached_example_file_id(self, path: Path) -> str | None:
         if not path.is_file():
             return None
-        cache_key = asset_cache_key(path, self.examples_dir)
+        cache_key = asset_cache_key(path, self.pics_dir)
         mtime = path.stat().st_mtime
         return await self.storage.get_example_file_id(cache_key, mtime)
 
     async def _cache_example_photo_file_id(self, path: Path, file_id: str) -> None:
-        cache_key = asset_cache_key(path, self.examples_dir)
+        cache_key = asset_cache_key(path, self.pics_dir)
         mtime = path.stat().st_mtime
         await self.storage.set_example_file_id(cache_key, mtime, file_id)
 
     async def _send_example_photos(self, chat_id: int, user: dict, group: str) -> None:
-        paths = list_example_assets(self.examples_dir, group, user.get("language"))
+        paths = list_example_assets(self.pics_dir, group, user.get("language"))
         if not paths:
             return
 

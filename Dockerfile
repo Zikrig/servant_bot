@@ -10,7 +10,6 @@ RUN pip install -r requirements.txt
 
 COPY config ./config
 COPY src ./src
-COPY examples ./examples
 
 RUN mkdir -p /data
 

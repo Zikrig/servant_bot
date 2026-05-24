@@ -48,7 +48,7 @@ bot = BotService(
     panel=panel,
     telegram=telegram,
     bot_username=settings.telegram_bot_username,
-    examples_dir=settings.examples_dir,
+    pics_dir=settings.pics_dir,
 )
 
 app = FastAPI(title="Servant Bot", version="0.1.0")

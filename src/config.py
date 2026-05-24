@@ -15,7 +15,7 @@ class Settings(BaseSettings):
     app_port: int = Field(default=8080, alias="APP_PORT")
 
     db_path: str = Field(default="/data/bot.sqlite3", alias="DB_PATH")
-    examples_dir: str = Field(default="/app/examples", alias="EXAMPLES_DIR")
+    pics_dir: str = Field(default="/app/config/pics", alias="PICS_DIR")
     log_level: str = Field(default="INFO", alias="LOG_LEVEL")
     max_scenarios_per_user: int = Field(default=20, alias="MAX_SCENARIOS_PER_USER")
     max_scenario_title_len: int = Field(default=64, alias="MAX_SCENARIO_TITLE_LEN")
