@@ -564,8 +564,8 @@ WIZARD_PRESS_BUTTON = "Please tap a button"
 
 FIRST_SCENARIO_TITLE = "😊"
 FIRST_SCENARIO_DONE = (
-    "Great! You've created your first scenario. "
-    "Now set up the bot in the chats you need using the guide."
+    "Great! You've created your first scenario.\n\n"
+    "Now set up the bot to work in your chats — step-by-step guide under How it works."
 )
 
 ERR_TIME_FORMAT = "Enter time as hh:mm."

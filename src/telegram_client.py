@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -94,6 +95,61 @@ class TelegramClient:
         if parse_mode:
             payload["parse_mode"] = parse_mode
         return await self.call("sendMessage", payload)
+
+    @staticmethod
+    def _largest_photo_file_id(message: dict[str, Any]) -> str | None:
+        photos = message.get("photo") or []
+        if not photos:
+            return None
+        return str(photos[-1]["file_id"])
+
+    async def send_photo(
+        self,
+        chat_id: int,
+        *,
+        photo: str,
+        caption: str | None = None,
+    ) -> dict[str, Any]:
+        payload: dict[str, Any] = {"chat_id": chat_id}
+        if photo.startswith("/") or "\\" in photo or Path(photo).exists():
+            async with httpx.AsyncClient(timeout=60) as client:
+                with open(photo, "rb") as handle:
+                    data: dict[str, Any] = {"chat_id": str(chat_id)}
+                    if caption:
+                        data["caption"] = caption
+                    response = await client.post(
+                        f"{self.base_url}/sendPhoto",
+                        data=data,
+                        files={"photo": handle},
+                    )
+                try:
+                    body = response.json()
+                except ValueError:
+                    response.raise_for_status()
+                    raise
+            if not body.get("ok"):
+                raise TelegramApiError("sendPhoto", body)
+            return body["result"]
+
+        payload["photo"] = photo
+        if caption:
+            payload["caption"] = caption
+        return await self.call("sendPhoto", payload)
+
+    async def send_media_group(
+        self,
+        chat_id: int,
+        *,
+        photo_file_ids: list[str],
+    ) -> list[dict[str, Any]]:
+        if not photo_file_ids:
+            return []
+        payload = {
+            "chat_id": chat_id,
+            "media": [{"type": "photo", "media": file_id} for file_id in photo_file_ids],
+        }
+        result = await self.call("sendMediaGroup", payload)
+        return list(result)
 
     async def edit_message_text(
         self,

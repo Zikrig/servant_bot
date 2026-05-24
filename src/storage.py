@@ -997,3 +997,27 @@ class Storage:
             )
             await conn.commit()
 
+    async def get_example_file_id(self, asset_path: str, file_mtime: float) -> str | None:
+        async with aiosqlite.connect(self.db_path) as conn:
+            row = await self._fetchone(
+                conn,
+                "SELECT file_id FROM example_file_cache WHERE asset_path = ? AND file_mtime = ?",
+                (asset_path, file_mtime),
+            )
+            return str(row[0]) if row else None
+
+    async def set_example_file_id(self, asset_path: str, file_mtime: float, file_id: str) -> None:
+        async with aiosqlite.connect(self.db_path) as conn:
+            await conn.execute(
+                """
+                INSERT INTO example_file_cache (asset_path, file_mtime, file_id, updated_at)
+                VALUES (?, ?, ?, CURRENT_TIMESTAMP)
+                ON CONFLICT(asset_path) DO UPDATE SET
+                    file_mtime = excluded.file_mtime,
+                    file_id = excluded.file_id,
+                    updated_at = CURRENT_TIMESTAMP
+                """,
+                (asset_path, file_mtime, file_id),
+            )
+            await conn.commit()
+

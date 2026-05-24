@@ -220,6 +220,13 @@ async def init_db(db_path: str) -> None:
                 premium_end_after TEXT NOT NULL,
                 FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
             );
+
+            CREATE TABLE IF NOT EXISTS example_file_cache (
+                asset_path TEXT PRIMARY KEY,
+                file_mtime REAL NOT NULL,
+                file_id TEXT NOT NULL,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
             """
         )
 

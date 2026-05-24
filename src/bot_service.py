@@ -5,6 +5,7 @@ import logging
 import re
 from contextvars import ContextVar
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from config.i18n import (
     DEFAULT_TIMEZONE_OFFSET_MINUTES,
@@ -15,6 +16,7 @@ from config.i18n import (
     parse_start_language,
 )
 from src.config import admin_telegram_id_set
+from src.example_media import asset_cache_key, list_example_assets
 from src.panel_renderer import PanelRenderer
 from src.scenario_manager import ScenarioManager
 from src.storage import Storage
@@ -64,12 +66,14 @@ class BotService:
         panel: PanelRenderer,
         telegram: TelegramClient,
         bot_username: str | None,
+        examples_dir: str | Path = "/app/examples",
     ) -> None:
         self.storage = storage
         self.scenarios = scenarios
         self.panel = panel
         self.telegram = telegram
         self.bot_username = bot_username.lstrip("@").lower() if bot_username else ""
+        self.examples_dir = Path(examples_dir)
         self.logger = logging.getLogger(__name__)
 
     def set_bot_username(self, bot_username: str) -> None:
@@ -84,6 +88,36 @@ class BotService:
             raise RuntimeError("Telegram getMe returned no username.")
         self.set_bot_username(username)
         return self.bot_username
+
+    async def _get_cached_example_file_id(self, path: Path) -> str | None:
+        if not path.is_file():
+            return None
+        cache_key = asset_cache_key(path, self.examples_dir)
+        mtime = path.stat().st_mtime
+        return await self.storage.get_example_file_id(cache_key, mtime)
+
+    async def _cache_example_photo_file_id(self, path: Path, file_id: str) -> None:
+        cache_key = asset_cache_key(path, self.examples_dir)
+        mtime = path.stat().st_mtime
+        await self.storage.set_example_file_id(cache_key, mtime, file_id)
+
+    async def _send_example_photos(self, chat_id: int, user: dict, group: str) -> None:
+        paths = list_example_assets(self.examples_dir, group, user.get("language"))
+        if not paths:
+            return
+
+        for path in paths:
+            file_id = await self._get_cached_example_file_id(path)
+            try:
+                if file_id:
+                    await self.telegram.send_photo(chat_id, photo=file_id)
+                    continue
+                message = await self.telegram.send_photo(chat_id, photo=str(path))
+                new_file_id = self.telegram._largest_photo_file_id(message)
+                if new_file_id:
+                    await self._cache_example_photo_file_id(path, new_file_id)
+            except TelegramApiError as exc:
+                self.logger.warning("Failed to send example photo %s: %s", path.name, exc.description)
 
     def _sync_locale(self, user: dict | None) -> None:
         self.panel.set_locale(normalize_locale(user.get("language") if user else None))
@@ -363,6 +397,11 @@ class BotService:
             items = await self.storage.list_scenarios(user_id)
             text = self.panel.build_autoresponders_text(items)
             markup = self.panel.build_autoresponders_markup(items)
+        elif current_view == "first_scenario_done":
+            text = self.panel.build_first_scenario_done_text()
+            markup = self.panel.build_first_scenario_done_markup(
+                scenario_id=selected_scenario_id,
+            )
         elif current_view == "scenario_card" and selected_scenario:
             text = self.panel.build_scenario_card_text(selected_scenario)
             markup = self.panel.build_scenario_card_markup(selected_scenario)
@@ -442,13 +481,6 @@ class BotService:
         await self.storage.update_chat_state(user_id, current_view=view, **state_updates)
         await self._render_panel(chat_id, user_id, new_panel=new_panel)
 
-    async def _send_first_scenario_congrats(self, chat_id: int) -> None:
-        await self.telegram.send_message(
-            chat_id,
-            self.panel.t.FIRST_SCENARIO_DONE,
-            reply_markup=self.panel.build_first_scenario_done_markup(),
-        )
-
     async def _can_send_monthly_reply(self, user_id: int, user: dict) -> bool:
         limits_config = await self.storage.get_limits_config()
         limits = tier_limits(user, limits_config)
@@ -505,6 +537,8 @@ class BotService:
         if count >= limits.max_scenarios:
             await self._show_premium_promo(chat_id, user_id, reason="scenarios")
             return
+        if count == 0:
+            await self._send_example_photos(chat_id, user, "start")
         await self._start_new_wizard(chat_id, user_id)
 
     async def _send_premium_invoice(self, chat_id: int, product_id: str) -> None:
@@ -1794,6 +1828,10 @@ class BotService:
         if data.startswith("help:"):
             topic = data.rsplit(":", 1)[-1]
             await self._show_view(chat_id, user_id, f"help_{topic}")
+            if topic == "basics":
+                await self._send_example_photos(chat_id, user, "basics")
+            elif topic == "setup":
+                await self._send_example_photos(chat_id, user, "setup")
             return
         if data == "auto:add":
             await self._try_start_new_wizard(chat_id, user_id)
@@ -2287,14 +2325,23 @@ class BotService:
             except ValueError as exc:
                 await self.telegram.send_message(chat_id, t.ERR_SCENARIO_SAVE_FAILED.format(error=exc))
                 return
-            await self._show_view(
-                chat_id,
-                user_id,
-                "scenario_card",
-                selected_scenario_id=scenario_id,
-                pending_field=None,
-                draft_data={},
-                step_stack=[],
-            )
             if is_first_scenario:
-                await self._send_first_scenario_congrats(chat_id)
+                await self._show_view(
+                    chat_id,
+                    user_id,
+                    "first_scenario_done",
+                    selected_scenario_id=scenario_id,
+                    pending_field=None,
+                    draft_data={},
+                    step_stack=[],
+                )
+            else:
+                await self._show_view(
+                    chat_id,
+                    user_id,
+                    "scenario_card",
+                    selected_scenario_id=scenario_id,
+                    pending_field=None,
+                    draft_data={},
+                    step_stack=[],
+                )

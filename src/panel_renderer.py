@@ -723,12 +723,17 @@ class PanelRenderer:
             f"<b>{self.t.FIELD_WORK_HOURS}</b> {work}"
         )
 
-    def build_first_scenario_done_markup(self) -> dict:
-        return {
-            "inline_keyboard": [
-                [{"text": self.t.BTN_HOW_IT_WORKS, "callback_data": "menu:help"}],
-            ]
-        }
+    def build_first_scenario_done_text(self) -> str:
+        return self.t.FIRST_SCENARIO_DONE
+
+    def build_first_scenario_done_markup(self, *, scenario_id: int | None = None) -> dict:
+        rows: list[list[dict]] = [
+            [{"text": self.t.BTN_HOW_IT_WORKS, "callback_data": "menu:help"}],
+        ]
+        if scenario_id is not None:
+            rows.append([{"text": self.t.BTN_SCENARIO, "callback_data": f"sc:view:{scenario_id}"}])
+        rows.append([{"text": self.t.BTN_MAIN_MENU, "callback_data": "menu:main"}])
+        return {"inline_keyboard": rows}
 
     def build_scenario_card_markup(self, scenario: dict) -> dict:
         enabled_label = self.t.SCENARIO_ENABLED if scenario["is_enabled"] else self.t.SCENARIO_DISABLED
