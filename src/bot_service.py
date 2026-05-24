@@ -1492,7 +1492,16 @@ class BotService:
             )
             if consumed:
                 return
-            await self._render_panel(chat_id, user["id"])
+            await self._show_view(
+                chat_id,
+                user["id"],
+                "main",
+                new_panel=True,
+                pending_field=None,
+                draft_data={},
+                step_stack=[],
+                selected_scenario_id=None,
+            )
             return
         return
 
