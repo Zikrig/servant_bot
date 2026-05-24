@@ -101,23 +101,113 @@ class BotService:
         mtime = path.stat().st_mtime
         await self.storage.set_example_file_id(cache_key, mtime, file_id)
 
-    async def _send_example_photos(self, chat_id: int, user: dict, group: str) -> None:
-        paths = list_example_assets(self.pics_dir, group, user.get("language"))
-        if not paths:
-            return
+    @staticmethod
+    def _photo_group_for_view(current_view: str, state: dict, *, scenario_count: int) -> str | None:
+        if current_view == "help_basics":
+            return "basics"
+        if current_view == "help_setup":
+            return "setup"
+        if current_view == "wizard":
+            draft = state.get("draft_data") or {}
+            if draft.get("_first_scenario"):
+                return "start"
+            return None
+        if current_view == "main" and scenario_count == 0:
+            return "start"
+        return None
 
-        for path in paths:
-            file_id = await self._get_cached_example_file_id(path)
+    @staticmethod
+    def _fit_photo_caption(text: str, parse_mode: str | None) -> tuple[str, str | None]:
+        if len(text) <= TelegramClient.CAPTION_LIMIT:
+            return text, parse_mode
+        plain = html_to_plain(text) if parse_mode == "HTML" else text
+        if len(plain) <= TelegramClient.CAPTION_LIMIT:
+            return plain, None
+        return plain[: TelegramClient.CAPTION_LIMIT - 1] + "…", None
+
+    async def _clear_attached_panel_media(self, chat_id: int, user_id: int, state: dict) -> None:
+        for message_id in state.get("panel_media_ids") or []:
             try:
-                if file_id:
-                    await self.telegram.send_photo(chat_id, photo=file_id)
-                    continue
-                message = await self.telegram.send_photo(chat_id, photo=str(path))
-                new_file_id = self.telegram._largest_photo_file_id(message)
-                if new_file_id:
-                    await self._cache_example_photo_file_id(path, new_file_id)
+                await self.telegram.delete_message(chat_id, int(message_id))
+            except Exception:
+                pass
+        if state.get("panel_media_ids"):
+            await self.storage.update_chat_state(user_id, panel_media_ids=[])
+
+    async def _photo_ref(self, path: Path) -> str:
+        cached = await self._get_cached_example_file_id(path)
+        return cached or str(path)
+
+    async def _remember_uploaded_photo(self, path: Path, message: dict) -> None:
+        file_id = self.telegram._largest_photo_file_id(message)
+        if file_id:
+            await self._cache_example_photo_file_id(path, file_id)
+
+    async def _delete_panel_message(self, chat_id: int, message_id: int | None) -> None:
+        if message_id is None:
+            return
+        try:
+            await self.telegram.delete_message(chat_id, int(message_id))
+        except Exception:
+            pass
+
+    async def _render_text_panel(
+        self,
+        chat_id: int,
+        user_id: int,
+        *,
+        text: str,
+        markup: dict,
+        parse_mode: str | None,
+        panel_message_id: int | None,
+    ) -> int:
+        if panel_message_id:
+            try:
+                await self.telegram.edit_message_text(
+                    chat_id=chat_id,
+                    message_id=int(panel_message_id),
+                    text=text,
+                    reply_markup=markup,
+                    parse_mode=parse_mode,
+                )
+                return int(panel_message_id)
             except TelegramApiError as exc:
-                self.logger.warning("Failed to send example photo %s: %s", path.name, exc.description)
+                if exc.is_not_modified():
+                    return int(panel_message_id)
+                self.logger.warning(
+                    "Failed to edit panel message %s, sending a new one: %s",
+                    panel_message_id,
+                    exc.description,
+                )
+                if not exc.is_message_not_found():
+                    await self._delete_panel_message(chat_id, panel_message_id)
+            except Exception as exc:  # noqa: BLE001
+                self.logger.warning(
+                    "Failed to edit panel message %s, sending a new one: %s",
+                    panel_message_id,
+                    exc,
+                )
+                await self._delete_panel_message(chat_id, panel_message_id)
+
+        sent = await self.telegram.send_message(chat_id, text, reply_markup=markup, parse_mode=parse_mode)
+        return int(sent["message_id"])
+
+    async def _attach_photo_album(
+        self,
+        chat_id: int,
+        *,
+        photo_paths: list[Path],
+        reply_to_message_id: int,
+    ) -> list[int]:
+        photos = [await self._photo_ref(path) for path in photo_paths]
+        messages = await self.telegram.send_media_group(
+            chat_id,
+            photos=photos,
+            reply_to_message_id=reply_to_message_id,
+        )
+        for path, message in zip(photo_paths, messages, strict=False):
+            await self._remember_uploaded_photo(path, message)
+        return [int(message["message_id"]) for message in messages]
 
     def _sync_locale(self, user: dict | None) -> None:
         self.panel.set_locale(normalize_locale(user.get("language") if user else None))
@@ -428,46 +518,100 @@ class BotService:
             text = self.panel.build_main_menu_text(count)
             markup = self.panel.build_main_menu_markup(count, single_scenario_id=single_id)
 
-        panel_message_id = None if new_panel else (_callback_panel_message_id.get() or state.get("panel_message_id"))
-        if panel_message_id:
-            try:
-                await self.telegram.edit_message_text(
-                    chat_id=chat_id,
-                    message_id=int(panel_message_id),
-                    text=text,
-                    reply_markup=markup,
-                    parse_mode=parse_mode,
-                )
-                await self.storage.update_chat_state(user_id, panel_message_id=int(panel_message_id))
-                return
-            except TelegramApiError as exc:
-                if exc.is_not_modified():
-                    await self.storage.update_chat_state(user_id, panel_message_id=int(panel_message_id))
-                    return
-                self.logger.warning(
-                    "Failed to edit panel message %s, sending a new one: %s",
-                    panel_message_id,
-                    exc.description,
-                )
-                if not exc.is_message_not_found():
-                    try:
-                        await self.telegram.delete_message(chat_id, int(panel_message_id))
-                    except Exception:
-                        pass
-            except Exception as exc:  # noqa: BLE001
-                self.logger.warning(
-                    "Failed to edit panel message %s, sending a new one: %s",
-                    panel_message_id,
-                    exc,
-                )
-                try:
-                    await self.telegram.delete_message(chat_id, int(panel_message_id))
-                except Exception:
-                    pass
+        scenario_count = await self.storage.count_scenarios(user_id)
+        photo_group = self._photo_group_for_view(current_view, state, scenario_count=scenario_count)
+        photo_paths = (
+            list_example_assets(self.pics_dir, photo_group, user.get("language") if user else None)
+            if photo_group
+            else []
+        )
 
-        sent = await self.telegram.send_message(chat_id, text, reply_markup=markup, parse_mode=parse_mode)
-        new_id = sent["message_id"]
-        await self.storage.update_chat_state(user_id, panel_message_id=new_id)
+        await self._clear_attached_panel_media(chat_id, user_id, state)
+        state = await self.storage.get_chat_state(user_id)
+
+        panel_message_id = None if new_panel else (_callback_panel_message_id.get() or state.get("panel_message_id"))
+        panel_message_id = int(panel_message_id) if panel_message_id else None
+
+        if len(photo_paths) == 1:
+            caption, caption_mode = self._fit_photo_caption(text, parse_mode)
+            photo_ref = await self._photo_ref(photo_paths[0])
+            if panel_message_id:
+                try:
+                    await self.telegram.edit_message_caption(
+                        chat_id=chat_id,
+                        message_id=panel_message_id,
+                        caption=caption,
+                        reply_markup=markup,
+                        parse_mode=caption_mode,
+                    )
+                    await self.storage.update_chat_state(
+                        user_id,
+                        panel_message_id=panel_message_id,
+                        panel_media_ids=[],
+                    )
+                    return
+                except TelegramApiError as exc:
+                    if exc.is_not_modified():
+                        await self.storage.update_chat_state(user_id, panel_message_id=panel_message_id, panel_media_ids=[])
+                        return
+                    await self._delete_panel_message(chat_id, panel_message_id)
+                except Exception:
+                    await self._delete_panel_message(chat_id, panel_message_id)
+
+            try:
+                sent = await self.telegram.send_photo(
+                    chat_id,
+                    photo=photo_ref,
+                    caption=caption,
+                    reply_markup=markup,
+                    parse_mode=caption_mode,
+                )
+            except TelegramApiError as exc:
+                self.logger.warning("Failed to send photo panel: %s", exc.description)
+                new_id = await self._render_text_panel(
+                    chat_id,
+                    user_id,
+                    text=text,
+                    markup=markup,
+                    parse_mode=parse_mode,
+                    panel_message_id=None,
+                )
+                await self.storage.update_chat_state(user_id, panel_message_id=new_id, panel_media_ids=[])
+                return
+
+            await self._remember_uploaded_photo(photo_paths[0], sent)
+            await self.storage.update_chat_state(
+                user_id,
+                panel_message_id=int(sent["message_id"]),
+                panel_media_ids=[],
+            )
+            return
+
+        new_id = await self._render_text_panel(
+            chat_id,
+            user_id,
+            text=text,
+            markup=markup,
+            parse_mode=parse_mode,
+            panel_message_id=panel_message_id,
+        )
+
+        attached_ids: list[int] = []
+        if len(photo_paths) > 1:
+            try:
+                attached_ids = await self._attach_photo_album(
+                    chat_id,
+                    photo_paths=photo_paths,
+                    reply_to_message_id=new_id,
+                )
+            except TelegramApiError as exc:
+                self.logger.warning("Failed to attach photo album to panel: %s", exc.description)
+
+        await self.storage.update_chat_state(
+            user_id,
+            panel_message_id=new_id,
+            panel_media_ids=attached_ids,
+        )
 
     async def _show_view(
         self,
@@ -537,8 +681,6 @@ class BotService:
         if count >= limits.max_scenarios:
             await self._show_premium_promo(chat_id, user_id, reason="scenarios")
             return
-        if count == 0:
-            await self._send_example_photos(chat_id, user, "start")
         await self._start_new_wizard(chat_id, user_id)
 
     async def _send_premium_invoice(self, chat_id: int, product_id: str) -> None:
@@ -1828,10 +1970,6 @@ class BotService:
         if data.startswith("help:"):
             topic = data.rsplit(":", 1)[-1]
             await self._show_view(chat_id, user_id, f"help_{topic}")
-            if topic == "basics":
-                await self._send_example_photos(chat_id, user, "basics")
-            elif topic == "setup":
-                await self._send_example_photos(chat_id, user, "setup")
             return
         if data == "auto:add":
             await self._try_start_new_wizard(chat_id, user_id)

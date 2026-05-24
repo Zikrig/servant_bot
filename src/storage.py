@@ -72,11 +72,13 @@ class Storage:
                 "draft_data": {},
                 "step_stack": [],
                 "active_submenu": None,
+                "panel_media_ids": [],
                 "last_limit_notify_replies_at": None,
             }
         state = dict(row)
         state["draft_data"] = Storage._loads_json(state.get("draft_data"), {})
         state["step_stack"] = Storage._loads_json(state.get("step_stack"), [])
+        state["panel_media_ids"] = Storage._loads_json(state.get("panel_media_ids"), [])
         return state
 
     async def get_or_create_user(self, telegram_user_id: int, *, language: str | None = None) -> dict:
@@ -581,6 +583,7 @@ class Storage:
         draft_data: dict[str, Any] | object = _MISSING,
         step_stack: list[str] | object = _MISSING,
         active_submenu: str | None | object = _MISSING,
+        panel_media_ids: list[int] | object = _MISSING,
     ) -> None:
         state = await self.get_chat_state(user_id)
         payload = {
@@ -594,6 +597,7 @@ class Storage:
             "draft_data": state["draft_data"] if draft_data is _MISSING else draft_data,
             "step_stack": state["step_stack"] if step_stack is _MISSING else step_stack,
             "active_submenu": state["active_submenu"] if active_submenu is _MISSING else active_submenu,
+            "panel_media_ids": state.get("panel_media_ids") or [] if panel_media_ids is _MISSING else panel_media_ids,
         }
         async with aiosqlite.connect(self.db_path) as conn:
             await conn.execute(
@@ -609,6 +613,7 @@ class Storage:
                     draft_data = ?,
                     step_stack = ?,
                     active_submenu = ?,
+                    panel_media_ids = ?,
                     updated_at = CURRENT_TIMESTAMP
                 WHERE user_id = ?
                 """,
@@ -623,6 +628,7 @@ class Storage:
                     json.dumps(payload["draft_data"], ensure_ascii=False),
                     json.dumps(payload["step_stack"], ensure_ascii=False),
                     payload["active_submenu"],
+                    json.dumps(payload["panel_media_ids"], ensure_ascii=False),
                     user_id,
                 ),
             )

@@ -149,6 +149,7 @@ async def init_db(db_path: str) -> None:
         await ensure_column("chat_state", "draft_data", "draft_data TEXT NOT NULL DEFAULT '{}'")
         await ensure_column("chat_state", "step_stack", "step_stack TEXT NOT NULL DEFAULT '[]'")
         await ensure_column("chat_state", "active_submenu", "active_submenu TEXT")
+        await ensure_column("chat_state", "panel_media_ids", "panel_media_ids TEXT NOT NULL DEFAULT '[]'")
 
         await ensure_column("scenarios", "reply_text", "reply_text TEXT NOT NULL DEFAULT ''")
         await ensure_column("scenarios", "steel_pause_minutes", "steel_pause_minutes INTEGER NOT NULL DEFAULT 5")

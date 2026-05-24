@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -32,6 +33,8 @@ class TelegramApiError(RuntimeError):
 
 
 class TelegramClient:
+    CAPTION_LIMIT = 1024
+
     def __init__(self, *, api_base: str, bot_token: str) -> None:
         self.api_base = api_base.rstrip("/")
         self.bot_token = bot_token
@@ -109,14 +112,22 @@ class TelegramClient:
         *,
         photo: str,
         caption: str | None = None,
+        reply_markup: dict | None = None,
+        parse_mode: str | None = None,
+        reply_to_message_id: int | None = None,
     ) -> dict[str, Any]:
-        payload: dict[str, Any] = {"chat_id": chat_id}
         if photo.startswith("/") or "\\" in photo or Path(photo).exists():
             async with httpx.AsyncClient(timeout=60) as client:
                 with open(photo, "rb") as handle:
                     data: dict[str, Any] = {"chat_id": str(chat_id)}
                     if caption:
                         data["caption"] = caption
+                    if parse_mode:
+                        data["parse_mode"] = parse_mode
+                    if reply_to_message_id is not None:
+                        data["reply_to_message_id"] = str(reply_to_message_id)
+                    if reply_markup is not None:
+                        data["reply_markup"] = json.dumps(reply_markup)
                     response = await client.post(
                         f"{self.base_url}/sendPhoto",
                         data=data,
@@ -131,25 +142,92 @@ class TelegramClient:
                 raise TelegramApiError("sendPhoto", body)
             return body["result"]
 
-        payload["photo"] = photo
+        payload: dict[str, Any] = {"chat_id": chat_id, "photo": photo}
         if caption:
             payload["caption"] = caption
+        if parse_mode:
+            payload["parse_mode"] = parse_mode
+        if reply_to_message_id is not None:
+            payload["reply_to_message_id"] = reply_to_message_id
+        if reply_markup is not None:
+            payload["reply_markup"] = reply_markup
         return await self.call("sendPhoto", payload)
 
     async def send_media_group(
         self,
         chat_id: int,
         *,
-        photo_file_ids: list[str],
+        photos: list[str],
+        caption: str | None = None,
+        parse_mode: str | None = None,
+        reply_to_message_id: int | None = None,
     ) -> list[dict[str, Any]]:
-        if not photo_file_ids:
+        if not photos:
             return []
-        payload = {
+
+        media: list[dict[str, Any]] = []
+        files: dict[str, Any] = {}
+        attach_index = 0
+        for index, photo in enumerate(photos):
+            item: dict[str, Any] = {"type": "photo"}
+            if Path(photo).exists():
+                attach_index += 1
+                attach_name = f"photo{attach_index}"
+                item["media"] = f"attach://{attach_name}"
+                files[attach_name] = open(photo, "rb")
+            else:
+                item["media"] = photo
+            if index == 0 and caption:
+                item["caption"] = caption
+                if parse_mode:
+                    item["parse_mode"] = parse_mode
+            media.append(item)
+
+        data: dict[str, Any] = {"chat_id": str(chat_id), "media": json.dumps(media)}
+        if reply_to_message_id is not None:
+            data["reply_to_message_id"] = str(reply_to_message_id)
+
+        try:
+            async with httpx.AsyncClient(timeout=60) as client:
+                response = await client.post(
+                    f"{self.base_url}/sendMediaGroup",
+                    data=data,
+                    files=files or None,
+                )
+                try:
+                    body = response.json()
+                except ValueError:
+                    response.raise_for_status()
+                    raise
+        finally:
+            for handle in files.values():
+                handle.close()
+
+        if not body.get("ok"):
+            raise TelegramApiError("sendMediaGroup", body)
+        return list(body["result"])
+
+    async def edit_message_caption(
+        self,
+        *,
+        chat_id: int,
+        message_id: int,
+        caption: str,
+        reply_markup: dict | None = None,
+        parse_mode: str | None = None,
+    ) -> dict[str, Any]:
+        payload: dict[str, Any] = {
             "chat_id": chat_id,
-            "media": [{"type": "photo", "media": file_id} for file_id in photo_file_ids],
+            "message_id": message_id,
+            "caption": caption,
         }
-        result = await self.call("sendMediaGroup", payload)
-        return list(result)
+        if reply_markup is not None:
+            payload["reply_markup"] = reply_markup
+        if parse_mode:
+            payload["parse_mode"] = parse_mode
+        else:
+            payload["parse_mode"] = ""
+        return await self.call("editMessageCaption", payload)
 
     async def edit_message_text(
         self,
