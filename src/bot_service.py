@@ -1067,7 +1067,6 @@ class BotService:
             chat_id,
             user_id,
             "admin_menu",
-            new_panel=True,
             pending_field=None,
             active_submenu=None,
         )
