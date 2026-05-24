@@ -102,17 +102,12 @@ class BotService:
         await self.storage.set_example_file_id(cache_key, mtime, file_id)
 
     @staticmethod
-    def _photo_group_for_view(current_view: str, state: dict, *, scenario_count: int) -> str | None:
+    def _photo_group_for_view(current_view: str, state: dict) -> str | None:
         if current_view == "help_basics":
             return "basics"
         if current_view == "help_setup":
             return "setup"
-        if current_view == "wizard":
-            draft = state.get("draft_data") or {}
-            if draft.get("_first_scenario"):
-                return "start"
-            return None
-        if current_view == "main" and scenario_count == 0:
+        if current_view == "main":
             return "start"
         return None
 
@@ -518,8 +513,7 @@ class BotService:
             text = self.panel.build_main_menu_text(count)
             markup = self.panel.build_main_menu_markup(count, single_scenario_id=single_id)
 
-        scenario_count = await self.storage.count_scenarios(user_id)
-        photo_group = self._photo_group_for_view(current_view, state, scenario_count=scenario_count)
+        photo_group = self._photo_group_for_view(current_view, state)
         photo_paths = (
             list_example_assets(self.pics_dir, photo_group, user.get("language") if user else None)
             if photo_group
