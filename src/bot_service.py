@@ -1232,11 +1232,12 @@ class BotService:
             active_submenu=str(product_draft.get("id") or "new"),
         )
 
-    async def _show_admin_menu(self, chat_id: int, user_id: int) -> None:
+    async def _show_admin_menu(self, chat_id: int, user_id: int, *, new_panel: bool = False) -> None:
         await self._show_view(
             chat_id,
             user_id,
             "admin_menu",
+            new_panel=new_panel,
             pending_field=None,
             active_submenu=None,
         )
@@ -1461,14 +1462,14 @@ class BotService:
             self._sync_locale(user)
             normalized = text.lower()
             if (
-                normalized in {"/adm", "/admin"}
+                normalized in {"/adm", "/admin", "adm", "admin"}
                 or normalized.startswith("/adm@")
                 or normalized.startswith("/admin@")
             ):
                 if not self._is_admin(telegram_user_id):
                     await self.telegram.send_message(chat_id, self.panel.t.ADM_ACCESS_DENIED)
                     return
-                await self._show_admin_menu(chat_id, user["id"])
+                await self._show_admin_menu(chat_id, user["id"], new_panel=True)
                 return
             if await self._handle_admin_text_input(chat_id, user["id"], telegram_user_id, text):
                 return
