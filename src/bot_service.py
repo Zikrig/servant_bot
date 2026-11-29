@@ -22,6 +22,17 @@ from src.scenario_manager import ScenarioManager
 from src.storage import Storage
 from src.ads import compose_outgoing_reply
 from src.ads_admin import normalize_ad_target_sends
+from src.promo_links import (
+    bounds_are_ordered,
+    campaign_today,
+    normalize_duration_days,
+    normalize_greeting,
+    normalize_promo_keyword,
+    normalize_tier_name,
+    parse_admin_date,
+    preset_to_date,
+    start_payload,
+)
 from src.premium_catalog import (
     find_catalog_item,
     normalize_catalog_item,
@@ -45,6 +56,15 @@ from src.telegram_text import html_to_plain, message_to_html
 
 # Message id from the active callback — edit the message the user tapped, not a stale panel.
 _callback_panel_message_id: ContextVar[int | None] = ContextVar("_callback_panel_message_id", default=None)
+
+_PROMO_WIZARD_STEPS = (
+    "admin_promo:keyword",
+    "admin_promo:from",
+    "admin_promo:until",
+    "admin_promo:name",
+    "admin_promo:days",
+    "admin_promo:greeting",
+)
 
 
 class BotService:
@@ -378,8 +398,8 @@ class BotService:
             text = self.panel.build_admin_menu_text()
             markup = self.panel.build_admin_menu_markup()
         elif current_view == "admin_stats":
-            user_count = await self.storage.count_users()
-            text = self.panel.build_admin_stats_text(user_count)
+            stats = await self.storage.get_admin_stats()
+            text = self.panel.build_admin_stats_text(stats)
             markup = self.panel.build_admin_stats_markup()
         elif current_view == "admin_limits":
             limits_config = await self.storage.get_limits_config()
@@ -427,6 +447,16 @@ class BotService:
             else:
                 text = self.panel.build_admin_ad_edit_text(draft)
             markup = self.panel.build_admin_ad_edit_markup(draft)
+        elif current_view == "admin_promos":
+            promos = await self.storage.list_promo_links()
+            text = self.panel.build_admin_promos_text(promos)
+            markup = self.panel.build_admin_promos_markup(promos)
+        elif current_view == "admin_promo_edit":
+            draft = self._admin_promo_draft(state)
+            pending = state.get("pending_field") or ""
+            bot_username = await self._resolve_bot_username()
+            text = self.panel.build_admin_promo_edit_text(draft, pending=pending, bot_username=bot_username)
+            markup = self.panel.build_admin_promo_edit_markup(draft, pending=pending)
         elif current_view == "account":
             limits_config = await self.storage.get_limits_config()
             limits = tier_limits(user, limits_config)
@@ -1266,6 +1296,370 @@ class BotService:
             active_submenu=str(ad_draft["id"]) if ad_draft.get("id") else "new",
         )
 
+    @staticmethod
+    def _admin_promo_draft(state: dict) -> dict:
+        draft = dict(state.get("draft_data") or {})
+        promo = dict(draft.get("_admin_promo") or {})
+        promo.setdefault("keyword", "")
+        promo.setdefault("valid_from", None)
+        promo.setdefault("valid_until", None)
+        promo.setdefault("tier_name", "")
+        promo.setdefault("duration_days", 14)
+        promo.setdefault("greeting", "")
+        promo.setdefault("is_active", True)
+        promo.setdefault("redeem_count", 0)
+        promo.setdefault("_wizard", False)
+        return promo
+
+    async def _set_admin_promo_draft(self, user_id: int, promo_draft: dict) -> None:
+        state = await self.storage.get_chat_state(user_id)
+        draft = dict(state.get("draft_data") or {})
+        draft["_admin_promo"] = promo_draft
+        await self.storage.update_chat_state(user_id, draft_data=draft)
+
+    async def _show_admin_promo_edit(
+        self,
+        chat_id: int,
+        user_id: int,
+        promo_draft: dict,
+        *,
+        pending_field: str | None,
+    ) -> None:
+        await self._set_admin_promo_draft(user_id, promo_draft)
+        await self._show_view(
+            chat_id,
+            user_id,
+            "admin_promo_edit",
+            pending_field=pending_field,
+        )
+
+    async def _show_admin_promos(self, chat_id: int, user_id: int) -> None:
+        await self._show_view(
+            chat_id,
+            user_id,
+            "admin_promos",
+            pending_field=None,
+            draft_data={},
+        )
+
+    def _promo_step_after(self, step: str) -> str | None:
+        try:
+            index = _PROMO_WIZARD_STEPS.index(step)
+        except ValueError:
+            return None
+        if index + 1 >= len(_PROMO_WIZARD_STEPS):
+            return None
+        return _PROMO_WIZARD_STEPS[index + 1]
+
+    async def _advance_promo(self, chat_id: int, user_id: int, draft: dict, step: str) -> None:
+        if draft.get("_wizard"):
+            nxt = self._promo_step_after(step)
+            if nxt:
+                await self._show_admin_promo_edit(chat_id, user_id, draft, pending_field=nxt)
+                return
+            draft["_wizard"] = False
+        await self._show_admin_promo_edit(chat_id, user_id, draft, pending_field=None)
+
+    async def _set_promo_bound(
+        self,
+        chat_id: int,
+        user_id: int,
+        draft: dict,
+        bound: str,
+        value: str | None,
+    ) -> None:
+        updated = dict(draft)
+        key = "valid_from" if bound == "from" else "valid_until"
+        updated[key] = value
+        if not bounds_are_ordered(updated.get("valid_from"), updated.get("valid_until")):
+            await self.telegram.send_message(chat_id, self.panel.t.ADM_PROMO_BAD_RANGE)
+            await self._show_admin_promo_edit(chat_id, user_id, draft, pending_field=f"admin_promo:{bound}")
+            return
+        await self._advance_promo(chat_id, user_id, updated, f"admin_promo:{bound}")
+
+    async def _handle_promo_text(
+        self,
+        chat_id: int,
+        user_id: int,
+        text: str,
+        field: str,
+        state: dict,
+    ) -> None:
+        draft = self._admin_promo_draft(state)
+        if field == "admin_promo:keyword":
+            keyword = normalize_promo_keyword(text)
+            if not keyword:
+                await self.telegram.send_message(chat_id, self.panel.t.ADM_PROMO_INVALID_KEYWORD)
+                return
+            exclude = int(draft["id"]) if draft.get("id") else None
+            if await self.storage.promo_keyword_taken(keyword, exclude_id=exclude):
+                await self.telegram.send_message(chat_id, self.panel.t.ADM_PROMO_KEYWORD_TAKEN)
+                return
+            draft["keyword"] = keyword
+            await self._advance_promo(chat_id, user_id, draft, field)
+            return
+        if field == "admin_promo:name":
+            name = normalize_tier_name(text)
+            if not name:
+                await self.telegram.send_message(chat_id, self.panel.t.ADM_PROMO_NEED_NAME)
+                return
+            draft["tier_name"] = name
+            await self._advance_promo(chat_id, user_id, draft, field)
+            return
+        if field == "admin_promo:greeting":
+            greeting = normalize_greeting(text)
+            if not greeting:
+                await self.telegram.send_message(chat_id, self.panel.t.ADM_PROMO_NEED_GREETING)
+                return
+            draft["greeting"] = greeting
+            await self._advance_promo(chat_id, user_id, draft, field)
+            return
+        if field in {"admin_promo:from", "admin_promo:until"}:
+            parsed = parse_admin_date(text)
+            if parsed is None:
+                await self.telegram.send_message(chat_id, self.panel.t.ADM_PROMO_INVALID_DATE)
+                return
+            bound = "until" if field.endswith("until") else "from"
+            await self._set_promo_bound(chat_id, user_id, draft, bound, parsed.isoformat())
+            return
+        if field == "admin_promo:days":
+            days = normalize_duration_days(text)
+            if days is None:
+                await self.telegram.send_message(chat_id, self.panel.t.ADM_PROMO_INVALID_DAYS)
+                return
+            draft["duration_days"] = days
+            await self._advance_promo(chat_id, user_id, draft, field)
+            return
+        if field == "admin_promo:date":
+            parsed = parse_admin_date(text)
+            if parsed is None:
+                await self.telegram.send_message(chat_id, self.panel.t.ADM_PROMO_INVALID_DATE)
+                return
+            bound = draft.get("_date_bound") or "from"
+            if bound not in {"from", "until"}:
+                bound = "from"
+            await self._set_promo_bound(chat_id, user_id, draft, bound, parsed.isoformat())
+            return
+        if field == "admin_promo:days_text":
+            days = normalize_duration_days(text)
+            if days is None:
+                await self.telegram.send_message(chat_id, self.panel.t.ADM_PROMO_INVALID_DAYS)
+                return
+            draft["duration_days"] = days
+            await self._advance_promo(chat_id, user_id, draft, "admin_promo:days")
+
+    async def _save_admin_promo(self, chat_id: int, user_id: int, draft: dict) -> None:
+        keyword = normalize_promo_keyword(str(draft.get("keyword") or ""))
+        if not keyword:
+            await self.telegram.send_message(chat_id, self.panel.t.ADM_PROMO_INVALID_KEYWORD)
+            await self._show_admin_promo_edit(chat_id, user_id, draft, pending_field="admin_promo:keyword")
+            return
+        exclude = int(draft["id"]) if draft.get("id") else None
+        if await self.storage.promo_keyword_taken(keyword, exclude_id=exclude):
+            await self.telegram.send_message(chat_id, self.panel.t.ADM_PROMO_KEYWORD_TAKEN)
+            await self._show_admin_promo_edit(chat_id, user_id, draft, pending_field="admin_promo:keyword")
+            return
+        name = normalize_tier_name(str(draft.get("tier_name") or ""))
+        if not name:
+            await self.telegram.send_message(chat_id, self.panel.t.ADM_PROMO_NEED_NAME)
+            await self._show_admin_promo_edit(chat_id, user_id, draft, pending_field="admin_promo:name")
+            return
+        greeting = normalize_greeting(str(draft.get("greeting") or ""))
+        if not greeting:
+            await self.telegram.send_message(chat_id, self.panel.t.ADM_PROMO_NEED_GREETING)
+            await self._show_admin_promo_edit(chat_id, user_id, draft, pending_field="admin_promo:greeting")
+            return
+        days = normalize_duration_days(str(draft.get("duration_days") or ""))
+        if days is None:
+            await self.telegram.send_message(chat_id, self.panel.t.ADM_PROMO_INVALID_DAYS)
+            await self._show_admin_promo_edit(chat_id, user_id, draft, pending_field="admin_promo:days")
+            return
+        valid_from = draft.get("valid_from") or None
+        valid_until = draft.get("valid_until") or None
+        if not bounds_are_ordered(valid_from, valid_until):
+            await self.telegram.send_message(chat_id, self.panel.t.ADM_PROMO_BAD_RANGE)
+            await self._show_admin_promo_edit(chat_id, user_id, draft, pending_field=None)
+            return
+        try:
+            promo_id = await self.storage.save_promo_link(
+                promo_id=exclude,
+                keyword=keyword,
+                valid_from=valid_from,
+                valid_until=valid_until,
+                tier_name=name,
+                duration_days=days,
+                greeting=greeting,
+                is_active=bool(draft.get("is_active", True)),
+            )
+        except ValueError:
+            await self.telegram.send_message(chat_id, self.panel.t.ADM_PROMO_KEYWORD_TAKEN)
+            await self._show_admin_promo_edit(chat_id, user_id, draft, pending_field="admin_promo:keyword")
+            return
+        saved = await self.storage.get_promo_link(promo_id)
+        if saved:
+            saved["_wizard"] = False
+            draft = saved
+        else:
+            draft["id"] = promo_id
+            draft["keyword"] = keyword
+            draft["tier_name"] = name
+            draft["greeting"] = greeting
+            draft["duration_days"] = days
+            draft["_wizard"] = False
+        await self._show_admin_promo_edit(chat_id, user_id, draft, pending_field=None)
+        await self.telegram.send_message(chat_id, self.panel.t.ADM_PROMO_SAVED)
+
+    async def _promo_back(self, chat_id: int, user_id: int) -> None:
+        state = await self.storage.get_chat_state(user_id)
+        draft = self._admin_promo_draft(state)
+        pending = state.get("pending_field") or ""
+        if pending == "admin_promo:date":
+            bound = draft.get("_date_bound") or "from"
+            if bound not in {"from", "until"}:
+                bound = "from"
+            await self._show_admin_promo_edit(chat_id, user_id, draft, pending_field=f"admin_promo:{bound}")
+            return
+        if pending == "admin_promo:days_text":
+            await self._show_admin_promo_edit(chat_id, user_id, draft, pending_field="admin_promo:days")
+            return
+        if pending in _PROMO_WIZARD_STEPS and draft.get("_wizard"):
+            index = _PROMO_WIZARD_STEPS.index(pending)
+            if index == 0:
+                await self._show_admin_promos(chat_id, user_id)
+                return
+            await self._show_admin_promo_edit(
+                chat_id,
+                user_id,
+                draft,
+                pending_field=_PROMO_WIZARD_STEPS[index - 1],
+            )
+            return
+        if pending:
+            await self._show_admin_promo_edit(chat_id, user_id, draft, pending_field=None)
+            return
+        await self._show_admin_promos(chat_id, user_id)
+
+    async def _handle_promo_callback(self, chat_id: int, user_id: int, data: str) -> None:
+        if data == "adm:promos":
+            await self._show_admin_promos(chat_id, user_id)
+            return
+        if data == "adm:promo:new":
+            await self._show_admin_promo_edit(
+                chat_id,
+                user_id,
+                {
+                    "keyword": "",
+                    "valid_from": None,
+                    "valid_until": None,
+                    "tier_name": "",
+                    "duration_days": 14,
+                    "greeting": "",
+                    "is_active": True,
+                    "redeem_count": 0,
+                    "_wizard": True,
+                },
+                pending_field="admin_promo:keyword",
+            )
+            return
+        if data == "adm:promo:back":
+            await self._promo_back(chat_id, user_id)
+            return
+        if data.startswith("adm:promo:edit:"):
+            promo_id = int(data.rsplit(":", 1)[-1])
+            promo = await self.storage.get_promo_link(promo_id)
+            if not promo:
+                await self._show_admin_promos(chat_id, user_id)
+                return
+            promo["_wizard"] = False
+            await self._show_admin_promo_edit(chat_id, user_id, promo, pending_field=None)
+            return
+        if data.startswith("adm:promo:field:"):
+            field = data.removeprefix("adm:promo:field:")
+            pending = {
+                "keyword": "admin_promo:keyword",
+                "from": "admin_promo:from",
+                "until": "admin_promo:until",
+                "name": "admin_promo:name",
+                "days": "admin_promo:days",
+                "greeting": "admin_promo:greeting",
+            }.get(field)
+            if not pending:
+                return
+            draft = self._admin_promo_draft(await self.storage.get_chat_state(user_id))
+            draft["_wizard"] = False
+            await self._show_admin_promo_edit(chat_id, user_id, draft, pending_field=pending)
+            return
+        if data.startswith("adm:promo:setdate:"):
+            parts = data.split(":")
+            if len(parts) != 5:
+                return
+            bound, preset_key = parts[3], parts[4]
+            if bound not in {"from", "until"}:
+                return
+            draft = self._admin_promo_draft(await self.storage.get_chat_state(user_id))
+            if preset_key == "custom":
+                draft["_date_bound"] = bound
+                await self._show_admin_promo_edit(chat_id, user_id, draft, pending_field="admin_promo:date")
+                return
+            try:
+                chosen = preset_to_date(preset_key, campaign_today())
+            except KeyError:
+                return
+            value = chosen.isoformat() if chosen else None
+            await self._set_promo_bound(chat_id, user_id, draft, bound, value)
+            return
+        if data.startswith("adm:promo:setdays:"):
+            raw = data.removeprefix("adm:promo:setdays:")
+            draft = self._admin_promo_draft(await self.storage.get_chat_state(user_id))
+            if raw == "custom":
+                await self._show_admin_promo_edit(chat_id, user_id, draft, pending_field="admin_promo:days_text")
+                return
+            days = normalize_duration_days(raw)
+            if days is None:
+                return
+            draft["duration_days"] = days
+            await self._advance_promo(chat_id, user_id, draft, "admin_promo:days")
+            return
+        if data == "adm:promo:toggle":
+            draft = self._admin_promo_draft(await self.storage.get_chat_state(user_id))
+            draft["is_active"] = not bool(draft.get("is_active", True))
+            await self._show_admin_promo_edit(chat_id, user_id, draft, pending_field=None)
+            return
+        if data == "adm:promo:save":
+            draft = self._admin_promo_draft(await self.storage.get_chat_state(user_id))
+            await self._save_admin_promo(chat_id, user_id, draft)
+            return
+        if data == "adm:promo:del":
+            draft = self._admin_promo_draft(await self.storage.get_chat_state(user_id))
+            if draft.get("id"):
+                await self.storage.delete_promo_link(int(draft["id"]))
+                await self.telegram.send_message(chat_id, self.panel.t.ADM_PROMO_DELETED)
+            await self._show_admin_promos(chat_id, user_id)
+
+    async def _redeem_start_promo(self, user_id: int, start_text: str) -> dict[str, str] | None:
+        keyword = normalize_promo_keyword(start_payload(start_text))
+        if not keyword:
+            return None
+        return await self.storage.redeem_promo_keyword(user_id, keyword)
+
+    async def _notify_start_promo(self, chat_id: int, user: dict, result: dict[str, str] | None) -> None:
+        if not result:
+            return
+        status = result.get("status")
+        if status in {None, "missing"}:
+            return
+        self._sync_locale(user)
+        if status == "granted":
+            greeting = (result.get("greeting") or "").strip()
+            if greeting:
+                await self.telegram.send_message(chat_id, greeting)
+            return
+        if status == "already":
+            await self.telegram.send_message(chat_id, self.panel.t.PROMO_ALREADY)
+            return
+        if status == "closed":
+            await self.telegram.send_message(chat_id, self.panel.t.PROMO_CLOSED)
+
     async def _handle_admin_text_input(
         self,
         chat_id: int,
@@ -1277,6 +1671,9 @@ class BotService:
             return False
         state = await self.storage.get_chat_state(user_id)
         field = state.get("pending_field") or ""
+        if field.startswith("admin_promo:"):
+            await self._handle_promo_text(chat_id, user_id, text, field, state)
+            return True
         if field == "admin_ad:text":
             ad_draft = self._admin_ad_draft(state)
             ad_draft["body_text"] = text.strip()
@@ -1425,20 +1822,22 @@ class BotService:
             )
             return
         user = await self.storage.get_or_create_user(telegram_user_id)
+        promo_result = await self._redeem_start_promo(int(user["id"]), start_text or "")
         if self._user_needs_language_pick(user):
             await self._show_language_welcome(chat_id, user["id"], new_panel=True)
-            return
-        self._sync_locale(user)
-        await self._show_view(
-            chat_id,
-            user["id"],
-            "main",
-            new_panel=True,
-            pending_field=None,
-            draft_data={},
-            step_stack=[],
-            selected_scenario_id=None,
-        )
+        else:
+            self._sync_locale(user)
+            await self._show_view(
+                chat_id,
+                user["id"],
+                "main",
+                new_panel=True,
+                pending_field=None,
+                draft_data={},
+                step_stack=[],
+                selected_scenario_id=None,
+            )
+        await self._notify_start_promo(chat_id, user, promo_result)
 
     async def handle_message(self, message: dict, *, source: str = "message") -> None:
         chat = message.get("chat", {})
@@ -2238,6 +2637,11 @@ class BotService:
             await self.storage.delete_ad(ad_id)
             await self.telegram.send_message(chat_id, self.panel.t.ADM_AD_DELETED)
             await self._show_view(chat_id, user_id, "admin_ads", pending_field=None, draft_data={})
+            return
+        if data == "adm:promos" or data.startswith("adm:promo:"):
+            if not self._is_admin(int(user.get("telegram_user_id", 0))):
+                return
+            await self._handle_promo_callback(chat_id, user_id, data)
             return
         if data == "wiz:back":
             await self._wizard_back(chat_id, user_id)

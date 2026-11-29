@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import random
+from datetime import date, datetime, timezone
 from typing import Any
 
 import aiosqlite
@@ -9,6 +10,13 @@ import aiosqlite
 from config.i18n import normalize_locale
 
 from src.ads import AD_LANGUAGES, normalize_ad_languages
+from src.promo_links import (
+    campaign_today,
+    gift_end_date,
+    parse_iso_date,
+    premium_end_after_grant,
+    window_is_open,
+)
 from src.premium_catalog import (
     CATALOG_SETTING_KEY,
     default_catalog_items,
@@ -350,6 +358,79 @@ class Storage:
         async with aiosqlite.connect(self.db_path) as conn:
             row = await self._fetchone(conn, "SELECT COUNT(*) FROM users")
             return int(row[0])
+
+    @staticmethod
+    def _month_keys_utc(now: datetime | None = None) -> tuple[str, str]:
+        now = now or datetime.now(timezone.utc)
+        current = f"{now.year}-{now.month:02d}"
+        if now.month == 1:
+            previous = f"{now.year - 1}-12"
+        else:
+            previous = f"{now.year}-{now.month - 1:02d}"
+        return current, previous
+
+    async def get_admin_stats(self) -> dict[str, int | str]:
+        today = date.today().isoformat()
+        current_month, previous_month = self._month_keys_utc()
+        month_start = f"{current_month}-01"
+
+        async with aiosqlite.connect(self.db_path) as conn:
+            async def scalar(query: str, params: tuple = ()) -> int:
+                row = await self._fetchone(conn, query, params)
+                return int(row[0] or 0) if row else 0
+
+            users_total = await scalar("SELECT COUNT(*) FROM users")
+            premium_active = await scalar(
+                "SELECT COUNT(*) FROM users WHERE premium_end >= ?",
+                (today,),
+            )
+            replies_this_month = await scalar(
+                "SELECT COALESCE(SUM(reply_count), 0) FROM monthly_reply_usage WHERE month_key = ?",
+                (current_month,),
+            )
+            replies_prev_month = await scalar(
+                "SELECT COALESCE(SUM(reply_count), 0) FROM monthly_reply_usage WHERE month_key = ?",
+                (previous_month,),
+            )
+            purchases_total = await scalar("SELECT COUNT(*) FROM premium_purchases")
+            purchases_this_month = await scalar(
+                "SELECT COUNT(*) FROM premium_purchases WHERE purchased_at >= ?",
+                (month_start,),
+            )
+            stars_total = await scalar(
+                "SELECT COALESCE(SUM(stars_amount), 0) FROM premium_purchases"
+            )
+            stars_this_month = await scalar(
+                "SELECT COALESCE(SUM(stars_amount), 0) FROM premium_purchases WHERE purchased_at >= ?",
+                (month_start,),
+            )
+            scenarios_total = await scalar("SELECT COUNT(*) FROM scenarios")
+            scenarios_enabled = await scalar(
+                "SELECT COUNT(*) FROM scenarios WHERE is_enabled = 1"
+            )
+            business_connections = await scalar("SELECT COUNT(*) FROM business_connections")
+            ads_active = await scalar("SELECT COUNT(*) FROM ads WHERE is_active = 1")
+            ads_sent_total = await scalar(
+                "SELECT COALESCE(SUM(sent_count), 0) FROM ads"
+            )
+
+        return {
+            "users_total": users_total,
+            "premium_active": premium_active,
+            "replies_this_month": replies_this_month,
+            "replies_prev_month": replies_prev_month,
+            "purchases_total": purchases_total,
+            "purchases_this_month": purchases_this_month,
+            "stars_total": stars_total,
+            "stars_this_month": stars_this_month,
+            "scenarios_total": scenarios_total,
+            "scenarios_enabled": scenarios_enabled,
+            "business_connections": business_connections,
+            "ads_active": ads_active,
+            "ads_sent_total": ads_sent_total,
+            "month_key": current_month,
+            "prev_month_key": previous_month,
+        }
 
     async def get_users_by_telegram_ids(self, telegram_user_ids: list[int]) -> list[dict]:
         if not telegram_user_ids:
@@ -1026,4 +1107,166 @@ class Storage:
                 (asset_path, file_mtime, file_id),
             )
             await conn.commit()
+
+    @staticmethod
+    def _promo_from_row(row: aiosqlite.Row | dict | None) -> dict | None:
+        if row is None:
+            return None
+        item = dict(row)
+        item["is_active"] = bool(item.get("is_active"))
+        item["duration_days"] = int(item.get("duration_days") or 0)
+        item["redeem_count"] = int(item.get("redeem_count") or 0)
+        item["valid_from"] = item.get("valid_from") or None
+        item["valid_until"] = item.get("valid_until") or None
+        item["keyword"] = str(item.get("keyword") or "")
+        item["tier_name"] = str(item.get("tier_name") or "")
+        item["greeting"] = str(item.get("greeting") or "")
+        return item
+
+    async def list_promo_links(self) -> list[dict]:
+        async with aiosqlite.connect(self.db_path) as conn:
+            conn.row_factory = aiosqlite.Row
+            rows = await self._fetchall(conn, "SELECT * FROM promo_links ORDER BY id DESC")
+            result: list[dict] = []
+            for row in rows:
+                item = self._promo_from_row(row)
+                if item:
+                    result.append(item)
+            return result
+
+    async def get_promo_link(self, promo_id: int) -> dict | None:
+        async with aiosqlite.connect(self.db_path) as conn:
+            conn.row_factory = aiosqlite.Row
+            row = await self._fetchone(conn, "SELECT * FROM promo_links WHERE id = ?", (promo_id,))
+            return self._promo_from_row(row)
+
+    async def promo_keyword_taken(self, keyword: str, *, exclude_id: int | None = None) -> bool:
+        async with aiosqlite.connect(self.db_path) as conn:
+            if exclude_id is None:
+                row = await self._fetchone(
+                    conn,
+                    "SELECT 1 FROM promo_links WHERE keyword = ?",
+                    (keyword,),
+                )
+            else:
+                row = await self._fetchone(
+                    conn,
+                    "SELECT 1 FROM promo_links WHERE keyword = ? AND id != ?",
+                    (keyword, int(exclude_id)),
+                )
+            return row is not None
+
+    async def save_promo_link(
+        self,
+        *,
+        promo_id: int | None,
+        keyword: str,
+        valid_from: str | None,
+        valid_until: str | None,
+        tier_name: str,
+        duration_days: int,
+        greeting: str,
+        is_active: bool,
+    ) -> int:
+        payload = (
+            keyword,
+            valid_from,
+            valid_until,
+            tier_name,
+            int(duration_days),
+            greeting,
+            int(is_active),
+        )
+        async with aiosqlite.connect(self.db_path) as conn:
+            try:
+                if promo_id is None:
+                    cur = await conn.execute(
+                        """
+                        INSERT INTO promo_links (
+                            keyword, valid_from, valid_until, tier_name, duration_days, greeting, is_active
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        payload,
+                    )
+                    await conn.commit()
+                    return int(cur.lastrowid)
+                await conn.execute(
+                    """
+                    UPDATE promo_links
+                    SET keyword = ?, valid_from = ?, valid_until = ?, tier_name = ?,
+                        duration_days = ?, greeting = ?, is_active = ?, updated_at = CURRENT_TIMESTAMP
+                    WHERE id = ?
+                    """,
+                    (*payload, int(promo_id)),
+                )
+                await conn.commit()
+                return int(promo_id)
+            except aiosqlite.IntegrityError as exc:
+                raise ValueError("taken") from exc
+
+    async def delete_promo_link(self, promo_id: int) -> bool:
+        async with aiosqlite.connect(self.db_path) as conn:
+            cur = await conn.execute("DELETE FROM promo_links WHERE id = ?", (promo_id,))
+            await conn.commit()
+            return cur.rowcount > 0
+
+    async def redeem_promo_keyword(self, user_id: int, keyword: str) -> dict[str, str]:
+        """Один подарок на слово и пользователя. Активации прошлой ссылки с тем же словом сохраняются."""
+        async with aiosqlite.connect(self.db_path, isolation_level="IMMEDIATE") as conn:
+            conn.row_factory = aiosqlite.Row
+            promo_row = await self._fetchone(
+                conn,
+                "SELECT * FROM promo_links WHERE keyword = ?",
+                (keyword,),
+            )
+            promo = self._promo_from_row(promo_row)
+            if promo is None:
+                await conn.rollback()
+                return {"status": "missing"}
+            today = campaign_today()
+            if not promo["is_active"] or not window_is_open(promo["valid_from"], promo["valid_until"], today):
+                await conn.rollback()
+                return {"status": "closed"}
+            existing = await self._fetchone(
+                conn,
+                "SELECT 1 FROM promo_redemptions WHERE keyword = ? AND user_id = ?",
+                (keyword, user_id),
+            )
+            if existing:
+                await conn.rollback()
+                return {"status": "already"}
+            user_row = await self._fetchone(conn, "SELECT premium_end FROM users WHERE id = ?", (user_id,))
+            if user_row is None:
+                await conn.rollback()
+                return {"status": "missing"}
+            current = parse_iso_date(user_row["premium_end"]) or DEFAULT_PREMIUM_END
+            days = int(promo["duration_days"])
+            new_end = premium_end_after_grant(current, today, days)
+            named_end = gift_end_date(today, days)
+            try:
+                await conn.execute(
+                    "INSERT INTO promo_redemptions (promo_id, keyword, user_id) VALUES (?, ?, ?)",
+                    (int(promo["id"]), keyword, user_id),
+                )
+                await conn.execute(
+                    """
+                    UPDATE users
+                    SET premium_end = ?, promo_tier_name = ?, promo_tier_end = ?
+                    WHERE id = ?
+                    """,
+                    (new_end.isoformat(), promo["tier_name"], named_end.isoformat(), user_id),
+                )
+                await conn.execute(
+                    """
+                    UPDATE promo_links
+                    SET redeem_count = redeem_count + 1, updated_at = CURRENT_TIMESTAMP
+                    WHERE id = ?
+                    """,
+                    (int(promo["id"]),),
+                )
+                await conn.commit()
+            except aiosqlite.IntegrityError:
+                await conn.rollback()
+                return {"status": "already"}
+            return {"status": "granted", "greeting": promo["greeting"]}
 

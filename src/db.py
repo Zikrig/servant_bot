@@ -182,6 +182,8 @@ async def init_db(db_path: str) -> None:
         await conn.execute(
             "UPDATE users SET premium_end = '2023-01-01' WHERE premium_end IS NULL OR premium_end = ''"
         )
+        await ensure_column("users", "promo_tier_name", "promo_tier_name TEXT")
+        await ensure_column("users", "promo_tier_end", "promo_tier_end TEXT")
 
         await ensure_column("chat_state", "last_limit_notify_replies_at", "last_limit_notify_replies_at TEXT")
 
@@ -227,6 +229,29 @@ async def init_db(db_path: str) -> None:
                 file_mtime REAL NOT NULL,
                 file_id TEXT NOT NULL,
                 updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS promo_links (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                keyword TEXT NOT NULL UNIQUE,
+                valid_from TEXT,
+                valid_until TEXT,
+                tier_name TEXT NOT NULL,
+                duration_days INTEGER NOT NULL,
+                greeting TEXT NOT NULL,
+                is_active INTEGER NOT NULL DEFAULT 1,
+                redeem_count INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS promo_redemptions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                promo_id INTEGER,
+                keyword TEXT NOT NULL,
+                user_id INTEGER NOT NULL,
+                redeemed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE (keyword, user_id)
             );
             """
         )

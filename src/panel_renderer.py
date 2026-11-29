@@ -21,6 +21,7 @@ from config.premium_copy import (
 from src.ads import AD_LANGUAGES
 from src.ads_admin import format_ad_target_label
 from src.premium_catalog import active_catalog_items, catalog_item_label
+from src.promo_links import active_named_tier, build_promo_deep_link, campaign_today, window_is_open
 from src.subscription import LIMIT_SETTING_KEYS, is_premium, parse_premium_end
 
 ADMIN_LIMIT_LABEL_ATTRS: dict[str, str] = {
@@ -203,6 +204,7 @@ class PanelRenderer:
         return {
             "inline_keyboard": [
                 [{"text": self.t.BTN_ADM_LANGUAGE_LINKS, "callback_data": "adm:links"}],
+                [{"text": self.t.BTN_ADM_PROMOS, "callback_data": "adm:promos"}],
                 [{"text": self.t.BTN_ADM_STATS, "callback_data": "adm:stats"}],
                 [{"text": self.t.BTN_ADM_LIMITS, "callback_data": "adm:limits"}],
                 [{"text": self.t.BTN_ADM_PRODUCTS, "callback_data": "adm:products"}],
@@ -210,6 +212,152 @@ class PanelRenderer:
                 [{"text": self.t.BTN_ADM_ADS, "callback_data": "adm:ads"}],
             ]
         }
+
+    def _format_promo_bound(self, value: str | None) -> str:
+        if not value:
+            return self.t.ADM_PROMO_ALWAYS
+        return self._format_display_date(value)
+
+    def _promo_marker(self, promo: dict) -> str:
+        if not promo.get("is_active"):
+            return "🔴"
+        if window_is_open(promo.get("valid_from"), promo.get("valid_until"), campaign_today()):
+            return "🟢"
+        return "🟡"
+
+    def _promo_value_or_placeholder(self, value: str) -> str:
+        text = (value or "").strip()
+        return text or self.t.PLACEHOLDER_NOT_SET
+
+    def build_admin_promos_text(self, promos: list[dict]) -> str:
+        lines = [self.t.ADM_PROMOS_TITLE, self.t.ADM_PROMOS_HINT, ""]
+        if not promos:
+            lines.append(self.t.ADM_PROMOS_EMPTY)
+        else:
+            for promo in promos:
+                lines.append(
+                    self.t.ADM_PROMO_LINE.format(
+                        marker=self._promo_marker(promo),
+                        keyword=promo.get("keyword") or "—",
+                        tier=promo.get("tier_name") or "—",
+                        days=promo.get("duration_days") or "—",
+                        count=int(promo.get("redeem_count") or 0),
+                    )
+                )
+        return "\n".join(lines)
+
+    def build_admin_promos_markup(self, promos: list[dict]) -> dict:
+        rows: list[list[dict]] = []
+        for promo in promos:
+            keyword = str(promo.get("keyword") or "")
+            label = keyword if len(keyword) <= 28 else keyword[:27] + "…"
+            rows.append(
+                [
+                    {
+                        "text": f"{self._promo_marker(promo)} {label} · {int(promo.get('redeem_count') or 0)}",
+                        "callback_data": f"adm:promo:edit:{promo['id']}",
+                    }
+                ]
+            )
+        rows.append([{"text": self.t.BTN_ADM_PROMO_ADD, "callback_data": "adm:promo:new"}])
+        rows.append([{"text": self.t.BTN_BACK, "callback_data": "adm:menu"}])
+        return {"inline_keyboard": rows}
+
+    def build_admin_promo_edit_text(self, draft: dict, *, pending: str, bot_username: str) -> str:
+        if pending == "admin_promo:keyword":
+            return self.t.ADM_PROMO_PROMPT_KEYWORD.format(
+                value=self._promo_value_or_placeholder(str(draft.get("keyword") or "")),
+            )
+        if pending == "admin_promo:from":
+            return self.t.ADM_PROMO_PROMPT_FROM.format(value=self._format_promo_bound(draft.get("valid_from")))
+        if pending == "admin_promo:until":
+            return self.t.ADM_PROMO_PROMPT_UNTIL.format(value=self._format_promo_bound(draft.get("valid_until")))
+        if pending == "admin_promo:name":
+            return self.t.ADM_PROMO_PROMPT_NAME.format(
+                value=self._promo_value_or_placeholder(str(draft.get("tier_name") or "")),
+            )
+        if pending in {"admin_promo:days", "admin_promo:days_text"}:
+            return self.t.ADM_PROMO_PROMPT_DAYS.format(value=draft.get("duration_days") or self.t.PLACEHOLDER_NOT_SET)
+        if pending == "admin_promo:greeting":
+            return self.t.ADM_PROMO_PROMPT_GREETING.format(
+                value=self._ad_preview(str(draft.get("greeting") or ""), max_len=120) or self.t.PLACEHOLDER_NOT_SET,
+            )
+        if pending == "admin_promo:date":
+            return self.t.ADM_PROMO_PROMPT_DATE
+        keyword = str(draft.get("keyword") or "").strip()
+        title = self.t.ADM_PROMO_CARD_TITLE if keyword else self.t.ADM_PROMO_CARD_NEW
+        link = build_promo_deep_link(bot_username, keyword) if keyword else "—"
+        active = self.t.ADM_PROMO_ACTIVE_ON if draft.get("is_active", True) else self.t.ADM_PROMO_ACTIVE_OFF
+        return "\n".join(
+            [
+                title,
+                "",
+                self.t.ADM_PROMO_FIELD_LINK.format(link=link),
+                self.t.ADM_PROMO_FIELD_FROM.format(value=self._format_promo_bound(draft.get("valid_from"))),
+                self.t.ADM_PROMO_FIELD_UNTIL.format(value=self._format_promo_bound(draft.get("valid_until"))),
+                self.t.ADM_PROMO_FIELD_TIER.format(
+                    name=self._promo_value_or_placeholder(str(draft.get("tier_name") or "")),
+                ),
+                self.t.ADM_PROMO_FIELD_DAYS.format(days=draft.get("duration_days") or "—"),
+                self.t.ADM_PROMO_FIELD_GREETING.format(
+                    preview=self._ad_preview(str(draft.get("greeting") or self.t.PLACEHOLDER_NOT_SET), max_len=120),
+                ),
+                self.t.ADM_PROMO_FIELD_COUNT.format(count=int(draft.get("redeem_count") or 0)),
+                self.t.ADM_PROMO_FIELD_ACTIVE.format(status=active),
+            ]
+        )
+
+    def _promo_date_markup(self, bound: str) -> dict:
+        return {
+            "inline_keyboard": [
+                [{"text": self.t.BTN_ADM_PROMO_ALWAYS, "callback_data": f"adm:promo:setdate:{bound}:always"}],
+                [
+                    {"text": self.t.BTN_ADM_PROMO_YESTERDAY, "callback_data": f"adm:promo:setdate:{bound}:yday"},
+                    {"text": self.t.BTN_ADM_PROMO_TODAY, "callback_data": f"adm:promo:setdate:{bound}:today"},
+                    {"text": self.t.BTN_ADM_PROMO_TOMORROW, "callback_data": f"adm:promo:setdate:{bound}:tmrw"},
+                ],
+                [{"text": self.t.BTN_ADM_PROMO_CUSTOM_DATE, "callback_data": f"adm:promo:setdate:{bound}:custom"}],
+                [{"text": self.t.BTN_BACK, "callback_data": "adm:promo:back"}],
+            ]
+        }
+
+    def _promo_days_markup(self) -> dict:
+        return {
+            "inline_keyboard": [
+                [
+                    {"text": "7", "callback_data": "adm:promo:setdays:7"},
+                    {"text": "14", "callback_data": "adm:promo:setdays:14"},
+                    {"text": "30", "callback_data": "adm:promo:setdays:30"},
+                ],
+                [{"text": self.t.BTN_ADM_PROMO_CUSTOM_DAYS, "callback_data": "adm:promo:setdays:custom"}],
+                [{"text": self.t.BTN_BACK, "callback_data": "adm:promo:back"}],
+            ]
+        }
+
+    def build_admin_promo_edit_markup(self, draft: dict, *, pending: str) -> dict:
+        if pending == "admin_promo:from":
+            return self._promo_date_markup("from")
+        if pending == "admin_promo:until":
+            return self._promo_date_markup("until")
+        if pending == "admin_promo:days":
+            return self._promo_days_markup()
+        if pending:
+            return {"inline_keyboard": [[{"text": self.t.BTN_BACK, "callback_data": "adm:promo:back"}]]}
+        active_marker = "🟢" if draft.get("is_active", True) else "🔴"
+        rows: list[list[dict]] = [
+            [{"text": self.t.BTN_ADM_PROMO_EDIT_KEYWORD, "callback_data": "adm:promo:field:keyword"}],
+            [{"text": self.t.BTN_ADM_PROMO_EDIT_FROM, "callback_data": "adm:promo:field:from"}],
+            [{"text": self.t.BTN_ADM_PROMO_EDIT_UNTIL, "callback_data": "adm:promo:field:until"}],
+            [{"text": self.t.BTN_ADM_PROMO_EDIT_NAME, "callback_data": "adm:promo:field:name"}],
+            [{"text": self.t.BTN_ADM_PROMO_EDIT_DAYS, "callback_data": "adm:promo:field:days"}],
+            [{"text": self.t.BTN_ADM_PROMO_EDIT_GREETING, "callback_data": "adm:promo:field:greeting"}],
+            [{"text": f"{active_marker} {self.t.BTN_ADM_PROMO_TOGGLE}", "callback_data": "adm:promo:toggle"}],
+            [{"text": self.t.BTN_ADM_PROMO_SAVE, "callback_data": "adm:promo:save"}],
+        ]
+        if draft.get("id"):
+            rows.append([{"text": self.t.BTN_ADM_PROMO_DELETE, "callback_data": "adm:promo:del"}])
+        rows.append([{"text": self.t.BTN_BACK, "callback_data": "adm:promos"}])
+        return {"inline_keyboard": rows}
 
     def _ad_lang_flags(self, languages: list[str]) -> str:
         return ", ".join(LOCALE_EMOJI.get(code, code) for code in AD_LANGUAGES if code in languages) or "—"
@@ -318,8 +466,45 @@ class PanelRenderer:
         attr = ADMIN_LIMIT_LABEL_ATTRS.get(key, key)
         return getattr(self.t, attr, key)
 
-    def build_admin_stats_text(self, user_count: int) -> str:
-        return f"{self.t.ADM_STATS_TITLE}\n\n{self.t.ADM_STATS_USERS.format(count=user_count)}"
+    def build_admin_stats_text(self, stats: dict) -> str:
+        return "\n".join(
+            [
+                self.t.ADM_STATS_TITLE,
+                "",
+                self.t.ADM_STATS_USERS.format(count=stats["users_total"]),
+                self.t.ADM_STATS_PREMIUM.format(count=stats["premium_active"]),
+                "",
+                self.t.ADM_STATS_REPLIES_MONTH.format(
+                    month=stats["month_key"],
+                    count=stats["replies_this_month"],
+                ),
+                self.t.ADM_STATS_REPLIES_PREV_MONTH.format(
+                    month=stats["prev_month_key"],
+                    count=stats["replies_prev_month"],
+                ),
+                "",
+                self.t.ADM_STATS_PURCHASES_TOTAL.format(count=stats["purchases_total"]),
+                self.t.ADM_STATS_PURCHASES_MONTH.format(
+                    month=stats["month_key"],
+                    count=stats["purchases_this_month"],
+                ),
+                self.t.ADM_STATS_STARS_TOTAL.format(count=stats["stars_total"]),
+                self.t.ADM_STATS_STARS_MONTH.format(
+                    month=stats["month_key"],
+                    count=stats["stars_this_month"],
+                ),
+                "",
+                self.t.ADM_STATS_SCENARIOS.format(
+                    total=stats["scenarios_total"],
+                    enabled=stats["scenarios_enabled"],
+                ),
+                self.t.ADM_STATS_CONNECTIONS.format(count=stats["business_connections"]),
+                self.t.ADM_STATS_ADS.format(
+                    active=stats["ads_active"],
+                    sent=stats["ads_sent_total"],
+                ),
+            ]
+        )
 
     def build_admin_stats_markup(self) -> dict:
         return {
@@ -452,7 +637,19 @@ class PanelRenderer:
 
     def build_account_text(self, user: dict, *, used: int, limit: int) -> str:
         premium_end = parse_premium_end(user.get("premium_end"))
-        if is_premium(user):
+        named = active_named_tier(user)
+        if named and is_premium(user):
+            name, named_end = named
+            safe_name = name.replace("{", "{{").replace("}", "}}")
+            tier_line = self.t.ACCOUNT_TIER_NAMED.format(
+                name=safe_name,
+                date=self._format_display_date(named_end.isoformat()),
+            )
+            if premium_end > named_end:
+                tier_line += "\n" + self.t.ACCOUNT_TIER_PREMIUM_REMAINS.format(
+                    date=self._format_display_date(premium_end.isoformat()),
+                )
+        elif is_premium(user):
             tier_line = self.t.ACCOUNT_TIER_PREMIUM.format(date=self._format_display_date(premium_end.isoformat()))
         else:
             tier_line = self.t.ACCOUNT_TIER_BASIC
